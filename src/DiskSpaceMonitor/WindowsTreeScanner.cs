@@ -1,14 +1,14 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Enumeration;
 using System.Runtime.InteropServices;
-using System.Security;
 using System.Security.Principal;
 using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 
 namespace DiskSpaceMonitor;
 
-/// <summary>Live counters of a running scan; written by the scan thread, read for display only.</summary>
+/// <summary>Live counters of a running scan; written by the scan threads, read for display only.</summary>
 public sealed class ScanProgress
 {
     public long Files;
@@ -37,27 +37,45 @@ public sealed class TreeAccumulator
         public long Small, SmallCount, Files, Size, Count;
     }
 
-    private readonly List<Dir> all = new();
-    private readonly Dictionary<string, (long Size, long Count)> extensions = new(StringComparer.Ordinal);
+    /// <summary>Totals of one thread. A directory is filled by one thread only, so nothing here is locked.</summary>
+    public sealed class Tally
+    {
+        internal readonly Dictionary<string, (long Size, long Count)> Extensions = new(StringComparer.Ordinal);
+        public long Files { get; internal set; }
+        public long Bytes { get; internal set; }
 
-    public TreeAccumulator(string rootName) { Root = AddDir(null, rootName); }
+        internal void Add(string ext, long size, long count) =>
+            Extensions[ext] = Extensions.TryGetValue(ext, out var stat) ? (stat.Size + size, stat.Count + count) : (size, count);
+    }
+
+    private readonly Tally total = new();
+
+    public TreeAccumulator(string rootName) { Root = new Dir(rootName); }
 
     public Dir Root { get; }
-    public long Files { get; private set; }
-    public long Bytes { get; private set; }
+    public long Files => total.Files;
+    public long Bytes => total.Bytes;
 
-    public Dir AddDir(Dir? parent, string name)
+    public static Dir AddDir(Dir parent, string name)
     {
         var dir = new Dir(name);
-        parent?.Dirs.Add(dir);
-        all.Add(dir);
+        parent.Dirs.Add(dir);
         return dir;
     }
 
-    public void AddFile(Dir dir, string name, long size, string ext)
+    public void AddFile(Dir dir, string name, long size, string ext) => AddFile(total, dir, name, size, ext);
+
+    /// <summary>Adds the totals of a finished thread.</summary>
+    public void Merge(Tally tally)
     {
-        Files++; Bytes += size; dir.Files++;
-        extensions[ext] = extensions.TryGetValue(ext, out var stat) ? (stat.Size + size, stat.Count + 1) : (size, 1);
+        total.Files += tally.Files; total.Bytes += tally.Bytes;
+        foreach (var (ext, stat) in tally.Extensions) total.Add(ext, stat.Size, stat.Count);
+    }
+
+    public static void AddFile(Tally tally, Dir dir, string name, long size, string ext)
+    {
+        tally.Files++; tally.Bytes += size; dir.Files++;
+        tally.Add(ext, size, 1);
         if (dir.Top.Count < KeepFilesPerDirectory) { dir.Top.Enqueue((size, name, ext), size); return; }
         if (size > dir.Top.Peek().Size)
         {
@@ -70,7 +88,9 @@ public sealed class TreeAccumulator
 
     public DiskTreeSnapshot Build(string root, long? usedBytes)
     {
-        // Directories were added parents-first, so reverse order is bottom-up.
+        // Parents come before their children, so reverse order is bottom-up.
+        var all = new List<Dir> { Root };
+        for (var i = 0; i < all.Count; i++) all.AddRange(all[i].Dirs);
         for (var i = all.Count - 1; i >= 0; i--)
         {
             var dir = all[i];
@@ -86,7 +106,7 @@ public sealed class TreeAccumulator
             tree.Children.Sort((a, b) => b.Size.CompareTo(a.Size));
             tree.Size += unaccounted;
         }
-        var ranked = extensions.OrderByDescending(e => e.Value.Size).ToList();
+        var ranked = total.Extensions.OrderByDescending(e => e.Value.Size).ToList();
         var list = ranked.Take(MaxExtensions).Select(e => new ExtensionStat { Ext = e.Key, Size = e.Value.Size, Count = e.Value.Count }).ToList();
         if (ranked.Count > MaxExtensions)
             list.Add(new ExtensionStat { Ext = FileTypes.OtherTypes, Size = ranked.Skip(MaxExtensions).Sum(e => e.Value.Size), Count = ranked.Skip(MaxExtensions).Sum(e => e.Value.Count) });
@@ -128,7 +148,8 @@ public static class WindowsTreeScanner
     private const int RecallOnOpen = 0x40000, RecallOnDataAccess = 0x400000;
     public const string ScanArgument = "--scan-tree";
 
-    private readonly record struct Entry(string Name, bool IsDirectory, long Length, FileAttributes Attributes);
+    // Four threads read a warm SSD 2.5-3 times faster than one; eight add almost nothing.
+    private const int MaxThreads = 4;
 
     public static bool IsElevated()
     {
@@ -136,61 +157,88 @@ public static class WindowsTreeScanner
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    /// <param name="checkLinks">Directories whose files are checked for hard links (opening each file
-    /// is slow, so only where links are common: C:\Windows holds ~12 GiB of WinSxS duplicates).</param>
-    public static DiskTreeSnapshot Scan(string root, ScanProgress progress, CancellationToken cancel, Func<string, bool>? checkLinks = null)
+    public static DiskTreeSnapshot Scan(string root, ScanProgress progress, CancellationToken cancel)
     {
         var watch = Stopwatch.StartNew();
         root = Path.GetFullPath(root);
-        var cluster = ClusterSize(root);
         var accumulator = new TreeAccumulator(root);
-        var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0, RecurseSubdirectories = false, ReturnSpecialDirectories = false };
-        var stack = new Stack<(string Path, TreeAccumulator.Dir Dir)>();
-        stack.Push((root, accumulator.Root));
-        var seenLinks = new HashSet<(uint Volume, ulong Index)>();
+        // Only NTFS promises that equal ids mean one file under several names.
+        var links = VolumeFormat(root) == "NTFS" ? new LinkSet() : null;
+        var queue = new ConcurrentStack<(string Path, TreeAccumulator.Dir Dir)>();
+        queue.Push((root, accumulator.Root));
+        using var available = new SemaphoreSlim(1);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var pending = 1; // directories queued or being read; zero means the walk is over
+        var threads = Math.Clamp(Environment.ProcessorCount, 1, MaxThreads);
         long duplicates = 0, cloudFiles = 0, cloudBytes = 0;
         var errors = 0;
         var samples = new List<string>();
-        while (stack.Count > 0)
+
+        void Walk()
         {
-            cancel.ThrowIfCancellationRequested();
-            var (path, dir) = stack.Pop();
-            progress.CurrentPath = path;
-            var linkCheck = checkLinks?.Invoke(path) == true;
-            try
+            using var reader = new DirectoryReader();
+            var entries = new List<DirectoryReader.Entry>();
+            var tally = new TreeAccumulator.Tally();
+            long duplicate = 0, cloudCount = 0, cloudSize = 0;
+            while (true)
             {
-                var entries = new FileSystemEnumerable<Entry>(path, (ref FileSystemEntry e) => new Entry(e.FileName.ToString(), e.IsDirectory, e.Length, e.Attributes), options);
+                available.Wait(stop.Token);
+                if (!queue.TryPop(out var next)) break; // woken up only because the walk is over
+                var (path, dir) = next;
+                progress.CurrentPath = path;
+                try { reader.Read(path, entries); }
+                catch (Win32Exception ex)
+                {
+                    lock (samples)
+                    {
+                        errors++;
+                        if (samples.Count < 20) samples.Add($"{path}: {ex.Message}");
+                    }
+                }
+                long filesBefore = tally.Files, bytesBefore = tally.Bytes;
                 foreach (var entry in entries)
                 {
                     var reparse = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
                     if (entry.IsDirectory)
                     {
                         // Junctions, symlinks and mounted volumes point elsewhere: do not count twice.
-                        if (!reparse) stack.Push((Path.Join(path, entry.Name), accumulator.AddDir(dir, entry.Name)));
+                        if (reparse) continue;
+                        Interlocked.Increment(ref pending);
+                        queue.Push((Path.Join(path, entry.Name), TreeAccumulator.AddDir(dir, entry.Name)));
+                        available.Release();
                         continue;
                     }
-                    var attributes = (int)entry.Attributes;
-                    if ((attributes & (RecallOnOpen | RecallOnDataAccess)) != 0 || (entry.Attributes & FileAttributes.Offline) != 0)
+                    if (((int)entry.Attributes & (RecallOnOpen | RecallOnDataAccess)) != 0 || (entry.Attributes & FileAttributes.Offline) != 0)
                     {
-                        cloudFiles++; cloudBytes += entry.Length; // OneDrive placeholder: not on this disk
+                        cloudCount++; cloudSize += entry.Length; // OneDrive placeholder: not on this disk
                         continue;
                     }
-                    var size = reparse ? 0 : (entry.Length + cluster - 1) / cluster * cluster;
-                    if (linkCheck && size > 0 && LinkIdentity(Path.Join(path, entry.Name)) is { Links: > 1 } link && !seenLinks.Add(link.Id))
-                    {
-                        duplicates += size;
-                        continue;
-                    }
-                    accumulator.AddFile(dir, entry.Name, size, reparse ? FileTypes.NotFile : FileTypes.Extension(entry.Name));
-                    progress.Files = accumulator.Files;
-                    progress.Bytes = accumulator.Bytes;
+                    var size = reparse ? 0 : entry.Allocated;
+                    if (size > 0 && links?.Add(entry.Id) == false) { duplicate += size; continue; }
+                    TreeAccumulator.AddFile(tally, dir, entry.Name, size, reparse ? FileTypes.NotFile : FileTypes.Extension(entry.Name));
                 }
+                Interlocked.Add(ref progress.Files, tally.Files - filesBefore);
+                Interlocked.Add(ref progress.Bytes, tally.Bytes - bytesBefore);
+                if (Interlocked.Decrement(ref pending) == 0) { available.Release(threads); }
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException)
+            lock (samples)
             {
-                errors++;
-                if (samples.Count < 20) samples.Add($"{path}: {ex.Message}");
+                accumulator.Merge(tally);
+                duplicates += duplicate; cloudFiles += cloudCount; cloudBytes += cloudSize;
             }
+        }
+
+        var workers = Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(() =>
+        {
+            try { Walk(); }
+            catch { stop.Cancel(); throw; } // The others must not wait for a thread that is gone.
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+        try { Task.WaitAll(workers); }
+        catch (AggregateException ex)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var cause = ex.Flatten().InnerExceptions.FirstOrDefault(e => e is not OperationCanceledException) ?? ex;
+            throw new IOException(cause.Message, cause);
         }
         long? used = null;
         try { var drive = new DriveInfo(root); used = drive.TotalSize - drive.TotalFreeSpace; } catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
@@ -206,29 +254,22 @@ public static class WindowsTreeScanner
         return snapshot;
     }
 
-    /// <summary>Hard links live mostly in the Windows directory (WinSxS ↔ System32).</summary>
-    public static Func<string, bool> WindowsDirectoryLinks()
+    /// <summary>File ids already counted. Split into parts so that threads rarely wait for each other.</summary>
+    private sealed class LinkSet
     {
-        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        return path => (path.TrimEnd('\\') + "\\").StartsWith(windows, StringComparison.OrdinalIgnoreCase);
-    }
+        private readonly HashSet<long>[] parts = Enumerable.Range(0, 64).Select(_ => new HashSet<long>()).ToArray();
 
-    private static (uint Links, (uint Volume, ulong Index) Id)? LinkIdentity(string path)
-    {
-        using var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
-        if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)) return null;
-        return (info.NumberOfLinks, (info.VolumeSerialNumber, (ulong)info.FileIndexHigh << 32 | info.FileIndexLow));
-    }
-
-    private static long ClusterSize(string root)
-    {
-        try
+        public bool Add(long id)
         {
-            if (GetDiskFreeSpaceW(Path.GetPathRoot(root)!, out var sectorsPerCluster, out var bytesPerSector, out _, out _))
-                return Math.Max(512, (long)sectorsPerCluster * bytesPerSector);
+            var part = parts[id & 63];
+            lock (part) return part.Add(id);
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException) { }
-        return 4096;
+    }
+
+    private static string? VolumeFormat(string root)
+    {
+        try { return new DriveInfo(root).DriveFormat; }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>
@@ -274,7 +315,7 @@ public static class WindowsTreeScanner
         try
         {
             var backup = EnableBackupPrivilege();
-            var snapshot = Scan(root, progress, CancellationToken.None, WindowsDirectoryLinks());
+            var snapshot = Scan(root, progress, CancellationToken.None);
             snapshot.BackupPrivilege = backup;
             snapshot.Save(output);
             return 0;
@@ -321,24 +362,7 @@ public static class WindowsTreeScanner
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ByHandleFileInformation
-    {
-        public uint FileAttributes;
-        public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime, LastAccessTime, LastWriteTime;
-        public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct TokenPrivileges { public uint Count; public long Luid; public uint Attributes; }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out ByHandleFileInformation info);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetDiskFreeSpaceW(string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
