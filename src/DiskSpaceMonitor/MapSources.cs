@@ -178,7 +178,7 @@ internal sealed class WindowsMapSource : MapSource
             try
             {
                 var backup = elevated && WindowsTreeScanner.EnableBackupPrivilege();
-                var snapshot = WindowsTreeScanner.Scan(root, progress, CancellationToken.None, WindowsTreeScanner.WindowsDirectoryLinks());
+                var snapshot = WindowsTreeScanner.Scan(root, progress, CancellationToken.None);
                 snapshot.BackupPrivilege = backup;
                 snapshot.Save(CachePath);
                 logger.Info($"Tree scan of {root} finished; files={snapshot.ScannedFiles}; seconds={snapshot.DurationSeconds}; errors={snapshot.ErrorCount}");

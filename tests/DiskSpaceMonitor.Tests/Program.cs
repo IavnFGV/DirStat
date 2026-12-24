@@ -74,7 +74,7 @@ Check(FileTypes.Extension("archive.tar.gz") == ".gz" && FileTypes.Extension("blo
 
 // Tree accumulator: top-K eviction keeps bytes, small items fold, unaccounted space added.
 var accumulator = new TreeAccumulator(@"C:\");
-var bigDir = accumulator.AddDir(accumulator.Root, "big");
+var bigDir = TreeAccumulator.AddDir(accumulator.Root, "big");
 for (var i = 1; i <= TreeAccumulator.KeepFilesPerDirectory + 10; i++) accumulator.AddFile(bigDir, $"f{i}.bin", i * 1_000_000L, ".bin");
 accumulator.AddFile(accumulator.Root, "tiny.txt", 100, ".txt");
 var expectedBytes = Enumerable.Range(1, TreeAccumulator.KeepFilesPerDirectory + 10).Sum(i => i * 1_000_000L) + 100;
@@ -98,16 +98,44 @@ try
     var logger = new AppLogger(logPath, 256);
     for (var i = 0; i < 10; i++) logger.Info(new string('x', 80));
     Check(File.Exists(logPath + ".1") && new FileInfo(logPath).Length <= 256, "bounded log rotation");
-    // Real scan: hard link counted once when checked, file sizes rounded to clusters.
+    // Real scan: a hard link is counted once, sizes are what the files take on disk.
     var scanRoot = Path.Combine(tempDirectory, "scan");
     Directory.CreateDirectory(Path.Combine(scanRoot, "sub"));
-    File.WriteAllBytes(Path.Combine(scanRoot, "sub", "data.bin"), new byte[3 * 1024 * 1024]);
+    var dataPath = Path.Combine(scanRoot, "sub", "data.bin");
+    File.WriteAllBytes(dataPath, new byte[3 * 1024 * 1024]);
     File.WriteAllBytes(Path.Combine(scanRoot, "note.txt"), new byte[10]);
-    Check(CreateHardLinkW(Path.Combine(scanRoot, "link.bin"), Path.Combine(scanRoot, "sub", "data.bin"), IntPtr.Zero), "test hard link created");
-    var plain = WindowsTreeScanner.Scan(scanRoot, new ScanProgress(), CancellationToken.None);
-    var deduped = WindowsTreeScanner.Scan(scanRoot, new ScanProgress(), CancellationToken.None, _ => true);
-    Check(plain.ScannedFiles == 3 && deduped.ScannedFiles == 2 && deduped.HardLinkDuplicateBytes >= 3 * 1024 * 1024, "windows scan hard link dedup");
-    Check(deduped.ScannedBytes % 512 == 0 && deduped.ScannedBytes >= 3 * 1024 * 1024 + 512, "windows scan cluster sizes");
+    Check(CreateHardLinkW(Path.Combine(scanRoot, "link.bin"), dataPath, IntPtr.Zero), "test hard link created");
+    var deduped = WindowsTreeScanner.Scan(scanRoot, new ScanProgress(), CancellationToken.None);
+    Check(deduped.ScannedFiles == 2 && deduped.HardLinkDuplicateBytes >= 3 * 1024 * 1024, "windows scan hard link dedup");
+    Check(deduped.ScannedBytes is >= 3 * 1024 * 1024 and < 3 * 1024 * 1024 + 128 * 1024, "windows scan allocated sizes");
+    // A sparse file (such as ext4.vhdx) takes less space than its length.
+    var sparseRoot = Path.Combine(tempDirectory, "sparse");
+    Directory.CreateDirectory(sparseRoot);
+    using (var sparse = File.Create(Path.Combine(sparseRoot, "disk.vhdx")))
+    {
+        Check(DeviceIoControl(sparse.SafeFileHandle, 0x900C4, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero), "test sparse file created");
+        sparse.SetLength(1L << 30);
+    }
+    Check(WindowsTreeScanner.Scan(sparseRoot, new ScanProgress(), CancellationToken.None) is { ScannedFiles: 1, ScannedBytes: < 1 << 20 }, "windows scan sparse file");
+    Directory.Delete(sparseRoot, true);
+    // Many directories for several threads, some past the 260 character limit: nothing lost, nothing twice.
+    var wideRoot = Path.Combine(tempDirectory, "wide");
+    for (var i = 0; i < 200; i++)
+    {
+        var folder = Path.Combine(wideRoot, $"d{i % 10}", $"e{i}", i % 50 == 0 ? new string('x', 200) : "f");
+        Directory.CreateDirectory(folder);
+        for (var j = 0; j < 5; j++) File.WriteAllBytes(Path.Combine(folder, $"{j}.dat"), new byte[70_000]);
+    }
+    var wideProgress = new ScanProgress();
+    var wide = WindowsTreeScanner.Scan(wideRoot, wideProgress, CancellationToken.None);
+    Check(wide.ScannedFiles == 1000 && wide.ErrorCount == 0 && wide.Tree!.FileCount == 1000, "parallel scan finds every file");
+    Check(wideProgress.Files == wide.ScannedFiles && wideProgress.Bytes == wide.ScannedBytes && wide.Tree!.Size == wide.ScannedBytes, "parallel scan totals agree");
+    Check(Enumerable.Range(0, 3).All(_ => WindowsTreeScanner.Scan(wideRoot, new ScanProgress(), CancellationToken.None).ScannedBytes == wide.ScannedBytes), "parallel scan repeats exactly");
+    try { WindowsTreeScanner.Scan(wideRoot, new ScanProgress(), new CancellationToken(true)); throw new Exception("scan ignored cancellation"); }
+    catch (OperationCanceledException) { Check(true, "scan cancellation"); }
+    Directory.Delete(wideRoot, true);
+    var missing = WindowsTreeScanner.Scan(Path.Combine(tempDirectory, "missing"), new ScanProgress(), CancellationToken.None);
+    Check(missing is { ErrorCount: 1, ScannedFiles: 0 } && missing.ErrorSamples.Count == 1, "unreadable directory is reported");
     Check(deduped.Extensions.Any(e => e.Ext == ".bin") && deduped.Tree!.FullPath == scanRoot && deduped.UnaccountedBytes == 0, "windows scan subfolder root");
     var savedPath = Path.Combine(tempDirectory, "tree.json");
     deduped.Save(savedPath);
@@ -124,3 +152,6 @@ Console.WriteLine($"{count} tests passed");
 
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
 static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, IntPtr input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
