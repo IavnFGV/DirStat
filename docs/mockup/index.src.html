@@ -23,13 +23,13 @@ button[aria-pressed=true],button.main{background:var(--accent);color:var(--on)}b
 input[type=range]{width:100%;height:44px;accent-color:var(--accent)}
 .turns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:10px}.turns figure{margin:0;text-align:center;cursor:pointer}.turns canvas{margin:0 auto;max-width:100%;height:auto!important}
 .menu{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:6px;max-width:320px;box-shadow:0 6px 24px var(--shadow)}.menu button{display:flex;width:100%;gap:12px;align-items:center;padding:0 10px;text-align:left}.menu header{display:flex;gap:10px;align-items:center;font-weight:600;padding:4px 6px}
-.load{display:flex;gap:18px;align-items:center}table{border-collapse:collapse;width:100%;margin-top:8px}td,th{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.scroll{overflow-x:auto}.scroll table{min-width:620px}
+.load{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}.load>div{flex:1 1 200px}.load canvas{max-width:100%}.kind{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:5px 8px;font-size:14px;line-height:19px}.kind b{font-weight:400}.kind i{grid-column:1/3;height:4px;border-radius:2px}table{border-collapse:collapse;width:100%;margin-top:8px}td,th{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.scroll{overflow-x:auto}.scroll table{min-width:620px}
 @media(max-width:860px){.two,.body{grid-template-columns:minmax(0,1fr)}.side{height:auto;max-height:250px;border-left:0;border-top:1px solid var(--line)}.turns{grid-template-columns:1fr 1fr}.bar{position:static}.stage{height:400px}}
 </style></head><body>
 <div class="bar"><div><span id="speed"></span><span id="look"></span><span><button id="theme" aria-pressed="false">Тёмная тема</button><button id="still" aria-pressed="false">Без анимации</button></span></div></div>
 <main>
 <h1>Подсолнух показывает, чем занят диск</h1>
-<p>Нажмите «Проверить диск». Солнце пройдёт по небу ровно столько, сколько уже прочитано, цветок повернётся за ним, а семечки разложатся по размеру и станут картой. Файлы здесь выдуманные.</p>
+<p>Нажмите «Проверить диск». Вырастет поле: каждый подсолнух – папка, одно семечко – около половины гигабайта, цвет семечка – вид файлов. Солнце светит на ту папку, которую программа читает сейчас. Файлы здесь выдуманные.</p>
 <section class="win" aria-label="Окно программы"><header><canvas id="sign"></canvas><span>Подсолнух</span><span class="gap"></span><span class="choice" id="disks"></span><button id="up" disabled>Назад</button><button class="main" id="scan">Проверить диск</button></header>
 <div class="body"><div class="stage"><canvas id="stage" aria-label="Карта диска"></canvas></div><div class="side" id="side"></div></div>
 <div class="foot"><div><b id="name"></b><small id="path"></small></div><span class="num" id="size" aria-live="polite"></span></div></section>
@@ -43,13 +43,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--accent)}
 <h2>Как цветок оживает в шапке</h2><p>Движения идут по очереди. Наведите мышь на любое или нажмите.</p><button id="all" aria-pressed="false" style="margin-left:-14px">Показать все сразу</button><div class="turns" id="turns"></div>
 
 <h2>Меню и обновление</h2><div class="two"><div><p>Наведите мышь на строку: значок соберётся в подсолнух, а его главная часть рассыплется на семечки.</p><div class="menu" id="menu"></div></div>
-<div><p>Обновление скачивается – семечки наливаются от середины. Готово – выглядывает солнце.</p><div class="load"><canvas id="load"></canvas><div><h3 id="loadt">Вышла версия 2.1</h3><p class="num" id="loads">46 МБ</p><button class="main" id="get">Скачать</button></div></div></div></div>
+<div><p>Новая версия вырастает из семечка. Высота ростка – сколько скачано, дождь идёт, пока идёт скачивание. Пропала связь – росток поник и ждёт.</p><div class="load"><canvas id="load"></canvas><div><h3 id="loadt"></h3><p class="num" id="loads" style="min-height:66px"></p><button class="main" id="get"></button><button id="cut">Оборвать связь</button></div></div></div></div>
 
 <h2>Что здесь двигается и почему</h2><div class="scroll"><table><tr><th>Что</th><th>Когда</th><th>Что это значит</th></tr>
-<tr><td>Солнце идёт по небу</td><td>Идёт проверка диска</td><td>Путь солнца – доля прочитанного, а не время. Замерло солнце – замерла и проверка</td></tr>
-<tr><td>Цветок поворачивается за солнцем</td><td>Вместе с ним</td><td>Программа смотрит на диск</td></tr>
-<tr><td>Семечки загораются</td><td>Нашлись новые файлы</td><td>Семечек ровно столько, сколько блоков будет на карте</td></tr>
-<tr><td>Семечки раскладываются по размеру и вылетают</td><td>Диск прочитан</td><td>Каждое семечко становится своим блоком. Новая проверка собирает блоки обратно</td></tr>
+<tr><td>Из земли выходят бутоны</td><td>Проверка началась</td><td>Папки уже известны, их вес ещё нет. Серый бутон ждёт очереди</td></tr>
+<tr><td>Солнце стоит над цветком</td><td>Программа читает эту папку</td><td>Внизу видно, какой файл читается сейчас, сколько файлов и гигабайт пройдено</td></tr>
+<tr><td>Цветок растёт, в нём появляются семечки</td><td>Нашлись новые файлы</td><td>Семечки весят одинаково, поэтому большой цветок – тяжёлая папка. Цвет – вид файлов</td></tr>
+<tr><td>Семечки собираются по цвету и улетают на карту</td><td>Диск прочитан</td><td>Семечки одного файла складываются в его блок, лепестки – в рамку папки</td></tr>
+<tr><td>Росток тянется вверх под дождём</td><td>Скачивается обновление</td><td>Высота – доля скачанного. Нет связи – нет дождя</td></tr>
 <tr><td>Цветок поникает</td><td>Осталось меньше 30 ГБ</td><td>Ниже всего – при 8 ГБ. Тогда у значка появляется красная точка, мигания нет</td></tr></table></div>
 <p class="note" style="margin-top:14px">Герой – семечки. Солнце на этой сцене второй герой, а в Деловом саду второго разрешает только автор. Пара цветов «Мёд» тоже новая.</p>
 </main>
@@ -59,49 +60,55 @@ const D = window.DATA, TAU = Math.PI * 2, GOLD = Math.PI * (3 - Math.sqrt(5)), $
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, p) => a + (b - a) * p, smooth = t => (t = clamp(t), t * t * (3 - 2 * t)), out = t => 1 - (1 - clamp(t)) ** 3;
 const COLORS = { light: { first: '#EBA400', second: '#D95F02', seed: '#5B2F12', sun: '#F5A800', bg: '#FBFAF8', ink: '#171513', muted: '#635D57', types: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'], other: '#A8A29B', none: '#D9D5CF' },
   dark: { first: '#FFD23D', second: '#FF8A2B', seed: '#F0CFA0', sun: '#FFD45C', bg: '#1D1C1B', ink: '#F6F3EF', muted: '#B3ABA3', types: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'], other: '#77716B', none: '#403D3A' } };
-let theme = 'light', C = COLORS.light, speed = 1, still = matchMedia('(prefers-reduced-motion: reduce)').matches, look = 'petals', now = 0;
+let theme = 'light', C = COLORS.light, speed = 1, still = matchMedia('(prefers-reduced-motion: reduce)').matches, dense = 1, now = 0;
 const hex = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), clamp(p))).toString(16).padStart(2, '0')).join('');
 const fit = (c, w, h) => { const d = Math.min(3, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.lineCap = 'round'; return g; };
 const own = (c, s) => { c.style.width = c.style.height = s + 'px'; return c; };
 
-// ---------- the flower ----------
-// pose: fill 0..1 of seeds, mood 0 fine .. 1 bad, yaw, pitch, wind, divergence, light {x, y, k}
-const N = 55, turn3 = ([x, y, z], yaw, pitch) => { const X = x * Math.cos(yaw) + z * Math.sin(yaw), Z = z * Math.cos(yaw) - x * Math.sin(yaw); return [X, y * Math.cos(pitch) - Z * Math.sin(pitch)]; };
+// ---------- the flower: nothing but lines ----------
+// pose: fill 0..1 of seeds, mood 0 fine .. 1 bad, open 0 bud .. 1 flower, yaw, pitch, wind, div, light(share of the spiral)
+const turn3 = ([x, y, z], yaw, pitch) => { const X = x * Math.cos(yaw) + z * Math.sin(yaw), Z = z * Math.cos(yaw) - x * Math.sin(yaw); return [X, y * Math.cos(pitch) - Z * Math.sin(pitch)]; };
 const seedAt = (k, n, div = GOLD) => { const r = .5 * Math.sqrt((k + .5) / n), a = k * div; return [Math.sin(a) * r, -Math.cos(a) * r, .2 * (1 - (r / .5) ** 2)]; };
 const view = o => p => turn3(p, o.yaw ?? 0, (o.pitch ?? 0) - .75 * (o.mood ?? 0));
-const petals = o => {
-  const mood = o.mood ?? 0, open = o.open ?? 1, see = view(o), list = [];
-  const spot = (a, r, bend) => { const w = o.wind ? o.wind(a) * r : 0, q = mix(.5, r, open) * (1 - .16 * mood * r); a += w; return see([Math.sin(a) * q, -Math.cos(a) * q + mood * .3 * (r - .5) * (r - .5) * 4 * .8, -.12 * (r - .5) + bend]); };
-  const n = 16;
-  for (let i = 0; i < n; i++) { const a = i * TAU / n;
-    if (look === 'petals') { for (const s of [-1, 1]) list.push({ a, w: .05, p: [spot(a + s * .1, .56, 0), spot(a + s * .27, .8, 0), spot(a, 1, 0)] }); list.push({ a: a + TAU / n / 2, w: .042, p: [spot(a + TAU / n / 2, .6, 0), spot(a + TAU / n / 2, .74, 0), spot(a + TAU / n / 2, .9, 0)] }); }
-    else for (const [d, r0, r1, w] of [[0, .6, 1, .085], [1 / 3, .6, .84, .06], [2 / 3, .6, .93, .07]]) { const b = a + d * TAU / n; list.push({ a: b, w, p: [spot(b, r0, 0), spot(b, (r0 + r1) / 2, 0), spot(b, r1, 0)] }); } }
+const veinsFor = R => Math.max(3, Math.round((R < 34 ? 3 : R < 60 ? 5 : R < 90 ? 6 : 7) * dense));
+const petals = (o, R = 100, veins = veinsFor(R)) => {
+  const mood = o.mood ?? 0, open = o.open ?? 1, see = view(o), list = [], w = clamp((R < 34 ? .19 : R < 60 ? .13 : .1) / veins, .009, .07);
+  const spot = (a, r) => { a = (a + Math.PI) % TAU - Math.PI; const near = clamp((r - .56) / .44), side = a / Math.PI; a = a * mix(.03 + .3 * Math.sin(Math.PI * near) ** .8, 1, open) + (o.wind ? o.wind(a) * r * open : 0); const q = mix(near * (.95 - .3 * side * side), r, open) * (1 - .16 * mood * r);
+    return see([Math.sin(a) * q, -Math.cos(a) * q + mood * .96 * (r - .5) ** 2, -.12 * (r - .5) * open]); };
+  const petal = (a, r0, r1, wide, n, w) => { for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; list.push({ a, w, p: [spot(a + u * wide * .42, r0), spot(a + u * wide * 1.32, mix(r0, r1, .5)), spot(a + u * .012, r1)] }); } };
+  const n = R < 34 ? 12 : 16; for (let i = 0; i < n; i++) petal((i + .5) * TAU / n, .6, .9, .15, Math.max(1, Math.round(veins / 2.4)), w * .85); // behind
+  for (let i = 0; i < n; i++) petal(i * TAU / n, .56, 1, 16 / n * .2, veins, w);
   return list; };
 const line = (g, p, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(...p[0]); g.quadraticCurveTo(...p[1], ...p[2]); g.stroke(); };
 const dot = (g, x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+const dash = (g, x, y, a, half, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x - Math.cos(a) * half, y - Math.sin(a) * half); g.lineTo(x + Math.cos(a) * half, y + Math.sin(a) * half); g.stroke(); };
+const petalInk = (a, c) => hex(c.first, c.second, .5 + .5 * Math.sin(a - .7));
 function head(g, cx, cy, R, o, c = C) {
-  const put = ([x, y]) => [cx + x * R, cy + y * R], see = view(o);
-  for (const q of petals(o)) line(g, q.p.map(put), q.w * R, hex(c.first, c.second, .5 + .5 * Math.sin(q.a - .7)));
-  if (o.seeds === false) return;
-  const size = .5 / Math.sqrt(N) * .74, on = (o.fill ?? 1) * N;
-  for (let k = 0; k < N; k++) { const [x, y] = put(see(seedAt(k, N, o.div))), f = clamp(on - k), lit = o.light ? o.light(k) : 0;
-    g.globalAlpha = .2; dot(g, x, y, size * R * .8, c.seed); g.globalAlpha = 1; if (f > 0) dot(g, x, y, size * R * f * (1 + .35 * lit), hex(c.seed, c.sun, lit)); }
+  const put = ([x, y]) => [cx + x * R, cy + y * R], see = view(o), open = o.open ?? 1;
+  for (const q of petals(o, R)) line(g, q.p.map(put), Math.max(.55, q.w * R), o.gray ? hex(petalInk(q.a, c), c.muted, o.gray) : petalInk(q.a, c));
+  if (o.seeds === false || open < .3) return;
+  const n = R > 85 ? 89 : R > 40 ? 55 : 34, on = (o.fill ?? 1) * n, grow = smooth((open - .3) / .6), half = .5 / Math.sqrt(n) * .6 * grow, w = .5 / Math.sqrt(n) * .62 * grow;
+  for (let k = 0; k < n; k++) { const [x, y] = put(see(seedAt(k, n, o.div).map(v => v * grow))), f = clamp(on - k), lit = o.light ? o.light(k / n) : 0, a = k * (o.div ?? GOLD) - Math.PI / 2;
+    g.globalAlpha = .2; dash(g, x, y, a, half * R * .8, w * R * .7, c.seed); g.globalAlpha = 1; if (f > 0) dash(g, x, y, a, half * R * f * (1 + .5 * lit), w * R * f * (1 + .25 * lit), hex(c.seed, c.sun, lit)); }
 }
-// The whole plant: ground is where the stem starts.
+// A bundle of lines along one curve: the stem.
+const bundle = (g, p, R, n, wide, col) => { for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; line(g, [[p[0][0] + u * wide * 1.5, p[0][1]], [p[1][0] + u * wide, p[1][1]], [p[2][0] + u * wide * .7, p[2][1]]], Math.max(.55, R * .02), col); } };
+const leaf = (g, x, y, tx, ty, R, col, n = 5) => { const dx = tx - x, dy = ty - y; for (let i = 0; i < n; i++) { const u = (n > 1 ? i / (n - 1) * 2 - 1 : 0) * .62; line(g, [[x, y], [x + dx * .5 - dy * u, y + dy * .5 + dx * u], [tx, ty]], Math.max(.55, R * .02), col); } };
+// The whole plant: stem is its length in radii of the flower.
 function plant(g, cx, cy, R, o, c = C, stem = 2, sag = 1) {
-  const m = o.mood ?? 0, hx = cx + m * .55 * sag * R, hy = cy + m * .5 * sag * R, foot = [cx, cy + stem * R], top = [hx, hy + (.98 - .25 * m) * R], ctl = [cx - m * .5 * R, cy + mix(.9, .1, m) * R], at = t => [0, 1].map(k => (1 - t) ** 2 * foot[k] + 2 * t * (1 - t) * ctl[k] + t * t * top[k]);
-  line(g, [foot, ctl, top], .085 * R, c.second);
-  if (stem > 1.6) for (const s of [-1, 1]) { const [x, y] = at(s < 0 ? .3 : .45), d = m * .22; const tip = [x + s * .62 * R, y - (.24 - d) * R]; line(g, [[x, y], [x + s * .2 * R, y - (.36 - d) * R], tip], .05 * R, c.second); line(g, [[x, y], [x + s * .42 * R, y + .05 * R], tip], .05 * R, c.second); }
+  const m = o.mood ?? 0, hx = cx + m * .55 * sag * R, hy = cy + m * .5 * sag * R, foot = [cx, cy + stem * R], top = [hx, hy + mix(0, .98 - .25 * m, o.open ?? 1) * R], ctl = [cx - m * .5 * R, mix(foot[1], top[1], mix(.5, 1.1, m))], at = t => [0, 1].map(k => (1 - t) ** 2 * foot[k] + 2 * t * (1 - t) * ctl[k] + t * t * top[k]);
+  const col = o.gray ? hex(c.second, c.muted, o.gray) : c.second; bundle(g, [foot, ctl, top], R, R < 30 ? 2 : Math.max(3, Math.round(4 * dense)), R * .035, col);
+  if (stem > 1.6) for (const s of [-1, 1]) { const [x, y] = at(s < 0 ? .25 : .42), d = m * .3, k = Math.min(.62, (stem - 1.1) * .8); leaf(g, x, y, x + s * k * R, y - (.24 - d) * R, R, col, R < 40 ? 3 : Math.round(5 * dense)); }
   head(g, hx, hy, R, o, c); return [hx, hy]; }
 function sun(g, x, y, r, k = 1, t = now) {
-  if (k <= 0) return; g.save(); g.globalAlpha = k; const h = g.createRadialGradient(x, y, r * .6, x, y, r * 3.4); h.addColorStop(0, C.sun + '66'); h.addColorStop(1, C.sun + '00'); g.fillStyle = h; g.beginPath(); g.arc(x, y, r * 3.4, 0, TAU); g.fill();
-  dot(g, x, y, r * .78, C.sun); for (let i = 0; i < 12; i++) { const a = i * TAU / 12 + t * .18, e = r * (1.75 + .2 * Math.sin(t * 2.4 + i * 2.1)); line(g, [[x + Math.sin(a) * r * 1.15, y - Math.cos(a) * r * 1.15], [x + Math.sin(a) * r * 1.4, y - Math.cos(a) * r * 1.4], [x + Math.sin(a) * e, y - Math.cos(a) * e]], r * .17, C.sun); } g.restore(); }
-// Small sizes have their own drawing: fewer petals, seeds are one round spot that grows.
+  if (k <= 0) return; g.save(); g.globalAlpha = k; const h = g.createRadialGradient(x, y, r * .3, x, y, r * 3.2); h.addColorStop(0, C.sun + '55'); h.addColorStop(1, C.sun + '00'); g.fillStyle = h; g.beginPath(); g.arc(x, y, r * 3.2, 0, TAU); g.fill();
+  const n = Math.round((r > 14 ? 40 : 28) * Math.min(1.3, dense)); for (let i = 0; i < n; i++) { const a = i * TAU / n + t * .15, ray = i % 2, e = ray ? 1.7 + .22 * Math.sin(t * 2.2 + i * 1.7) : .98, b = ray ? 1.16 : .26 + .14 * (i % 4 / 2), v = q => [x + Math.sin(a) * r * q, y - Math.cos(a) * r * q]; line(g, [v(b), v((b + e) / 2), v(e)], r * (ray ? .085 : .075), C.sun); } g.restore(); }
+// Small sizes have their own drawing: fewer and thicker lines.
 function sign(c, s, o = {}, col = C) {
   const g = fit(c, s, s), m = o.mood ?? 0;
-  if (s > 30) { plant(g, s * (.5 - .1 * m), s * .42, s * .4, o, col, 1.42, .45); }
-  else { const R = s * .43, cx = s * .5, cy = s * (.46 + .1 * m), n = s < 20 ? 8 : 10; line(g, [[cx - m * s * .3, s * .97], [cx - m * s * .34, s * (.9 - .5 * m)], [cx, cy + (m ? -.1 : .5) * R]], s * .075, col.second);
-    for (let i = 0; i < n; i++) { const a = (i + .5) * TAU / n, sq = 1 - .3 * m, p = r => [cx + Math.sin(a) * r * R * (1 - .12 * m), cy - Math.cos(a) * r * R * sq + m * r * r * R * .28]; line(g, [p(.68), p(.8), p(.98)], s * (s < 20 ? .13 : .105), hex(col.first, col.second, .5 + .5 * Math.sin(a - .7))); }
+  if (s > 30) plant(g, s * (.5 - .1 * m), s * .42, s * .4, o, col, 1.42, .45);
+  else { const R = s * .43, cx = s * .5, cy = s * (.46 + .1 * m), n = s < 20 ? 8 : 12; line(g, [[cx - m * s * .3, s * .97], [cx - m * s * .34, s * (.9 - .5 * m)], [cx, cy + (m ? -.1 : .5) * R]], s * .075, col.second);
+    for (let i = 0; i < n; i++) { const a = (i + .5) * TAU / n, sq = 1 - .3 * m, p = r => [cx + Math.sin(a) * r * R * (1 - .12 * m), cy - Math.cos(a) * r * R * sq + m * r * r * R * .28]; line(g, [p(.66), p(.8), p(.98)], s * (s < 20 ? .13 : .085), petalInk(a, col)); }
     dot(g, cx, cy + m * R * .12, R * mix(.24, .5, o.fill ?? 1), col.seed); }
   if (o.alarm) { dot(g, s * .83, s * .2, s * .2, col.bg ?? C.bg); dot(g, s * .83, s * .2, s * .15, col.bg === '#1b1b1f' ? '#FF6B6B' : '#D1242F'); } }
 
@@ -147,44 +154,64 @@ function show(node, animate = true) {
     else { const A = [...old.leaves], B = [...S.map.leaves]; for (let i = 0; i < Math.max(A.length, B.length); i++) { const p = A[i], q = B[i], mid = r => [r[0] + r[2] / 2, r[1] + r[3] / 2, 0, 0]; items.push({ n: (q ?? p)[0], c0: p && colorOf(p[0]), a: p ? p[1] : mid(q[1]), b: q ? q[1] : mid(p[1]) }); } }
     S.items = items; S.mode = 'zoom'; S.t = 0; } else S.mode = 'map';
   aside(); }
-// The scene of a check: gather, read, sort, fly.
-const T = { gather: .9, read: 6, sort: 1, rest: .25, fly: 1.35 };
+// The scene of a check: a field, one sunflower for a folder. Every seed weighs the same, its colour is the kind of files.
+const T = { gather: 1.1, read: 10, sort: .9, rest: .3, fly: 1.6 }, SEEDS = 400;
+const leavesOf = n => n.c ? n.c.flatMap(leavesOf) : [n];
+function fieldOf(root) { let list = [...root.c]; while (list.length < 5) { const i = list.findIndex(n => n.c?.some(x => x.c)); if (i < 0) break; list.splice(i, 1, ...list[i].c); } return list; }
+const frameOf = u => S.map.folders.find(f => f.n === u.n)?.r ?? S.map.leaves.get(u.n) ?? [0, 0, 0, 0];
 function check() {
-  if (S.mode === 'scan') return; S.back = S.map; S.first = !S.map.leaves.size; S.node = S.disk.root; relayout();
-  const list = [...S.map.leaves].map(([n, r]) => ({ n, r })), old = [...S.back.leaves]; const bySize = [...list].sort((a, b) => a.n.s - b.n.s), n = list.length; bySize.forEach((x, i) => x.rank = i);
-  list.forEach((x, i) => { x.found = (i * 37 + 11) % n; }); if (new Set(list.map(x => x.found)).size < n) list.forEach((x, i) => x.found = n - 1 - i);
-  list.forEach((x, i) => { x.old = old.find(o => o[0] === x.n)?.[1] ?? old[i % Math.max(1, old.length)]?.[1]; }); S.seeds = list; S.t = 0; S.prog = 0;
-  if (still) { S.mode = 'map'; aside(); return; } S.mode = 'scan'; aside(); }
-const reading = t => { const p = clamp(t / T.read); return p + .035 * Math.sin(p * TAU * 2) * (1 - p); }; // a real disk is not even either
-function drawScan(g) {
-  const { W, H, seeds, t } = S, n = seeds.length, R = Math.min(H * .29, W * .24), t1 = T.gather, t2 = t1 + T.read, t3 = t2 + T.sort, t4 = t3 + T.rest, t5 = t4 + T.fly;
-  const p = S.prog = clamp(reading(t - t1)), come = out(t / T.gather), leave = smooth((t - t4) / .8), sort = smooth((t - t2) / T.sort);
-  const ang = Math.PI * mix(-.04, 1.04, p), rise = smooth((t - t1 + .5) / .6), set = smooth((t - t2) / .8), sx = W / 2 - Math.cos(ang) * W * .43, sy = H * .8 - Math.sin(ang) * H * .67 + (1 - rise) * 60 + set * H * .4;
-  const home = [-60, -70], cx = mix(mix(home[0], W / 2, come), home[0], leave), cy = mix(mix(home[1], H * .47, come), home[1], leave), r = R * mix(mix(.15, 1, come), .15, leave), face = rise * (1 - sort);
-  const yaw = clamp((sx - W / 2) / (W * .43), -1, 1) * .85 * face, pitch = clamp((H * .47 - sy) / (H * .5), -1, 1) * .42 * face, o = { yaw, pitch, seeds: false, open: mix(.75, 1, smooth((t - t1) / 1.2)), wind: a => .035 * Math.sin(t * 2.2 + a * 3) };
-  // Light falls on the flower while the disk is being read.
-  const lamp = rise * (1 - set); if (lamp > 0) { g.save(); const dx = W / 2 - sx, dy = H * .47 - sy, l = Math.hypot(dx, dy) || 1, nx = -dy / l * R * .62, ny = dx / l * R * .62, beam = g.createLinearGradient(sx, sy, W / 2, H * .47); beam.addColorStop(0, C.sun + '55'); beam.addColorStop(1, C.sun + '0d'); g.globalAlpha = lamp; g.fillStyle = beam; g.beginPath(); g.moveTo(sx + nx * .15, sy + ny * .15); g.lineTo(W / 2 + nx, H * .47 + ny); g.lineTo(W / 2 - nx, H * .47 - ny); g.lineTo(sx - nx * .15, sy - ny * .15); g.fill(); g.restore(); sun(g, sx, sy, Math.min(26, W * .045), lamp); }
-  g.globalAlpha = 1 - leave; if (leave < 1) plant(g, cx, cy, r, o, C, 1.86); g.globalAlpha = 1;
-  const see = view(o), biggest = Math.sqrt(Math.max(...seeds.map(x => x.n.s))), base = .5 / Math.sqrt(n) * .78, found = p * n;
-  for (const x of [...seeds].sort((a, b) => a.n.s - b.n.s)) {
-    const at = i => { const [X, Y] = see(seedAt(i, n)); return [W / 2 + X * R, H * .47 + Y * R]; }, A = at(x.found), B = at(x.rank), q = sort, spin = Math.sin(Math.PI * q) * .5;
-    let X = mix(A[0], B[0], q), Y = mix(A[1], B[1], q); const dx = X - W / 2, dy = Y - H * .47; X = W / 2 + dx * Math.cos(spin) - dy * Math.sin(spin); Y = H * .47 + dx * Math.sin(spin) + dy * Math.cos(spin);
-    const on = clamp(found - x.found), age = found - x.found, pop = age > 0 && age < 3 ? 1 + .6 * (1 - age / 3) : 1, rad = R * base * mix(1, mix(.5, 1.45, Math.sqrt(x.n.s) / biggest), q);
-    const late = .45 * (1 - x.rank / n), f = smooth((t - t4 - late) / (T.fly - .45)), box = [X - rad, Y - rad, 2 * rad, 2 * rad], live = hex(C.seed, C.sun, age > 0 && age < 6 ? 1 - age / 6 : 0);
-    if (t < T.gather && x.old) { const c = smooth((t - .3 * (x.rank / n)) / .6); const b = lerpR(x.old, box, c); g.globalAlpha = mix(1, .2, c); block(g, b, hex(colorOf(x.n), C.seed, c), mix(3, rad, c), mix(1, 0, c)); g.globalAlpha = 1; continue; }
-    if (f > 0) { const b = lerpR(box, x.r, f), lift = Math.sin(Math.PI * f) * 34; b[1] -= lift; block(g, b, hex(C.seed, colorOf(x.n), f * 1.3), mix(rad, 3, f), f); continue; }
-    if (on < 1) { g.globalAlpha = .2; dot(g, X, Y, rad * .85, C.seed); g.globalAlpha = 1; } if (on > 0) dot(g, X, Y, rad * on * pop, live); }
-  g.font = '600 17px Onest'; g.fillStyle = C.ink; g.globalAlpha = smooth((t - t1) / .4) * (1 - smooth((t - t4) / .3)); g.fillText(p < 1 ? `${Math.round(S.disk.files * p)} тыс. файлов` : 'Раскладываю по размеру', 16, H - 18); g.globalAlpha = 1;
-  $('size').textContent = `${gb(S.disk.used * p)} из ${gb(S.disk.used)}`; if (t > t5) { S.mode = 'map'; S.t = 0; aside(); } }
-function drawStage() {
-  const box = $('stage').parentElement.getBoundingClientRect(); if (box.width !== S.W || box.height !== S.H) { S.W = box.width; S.H = box.height; relayout(); if (S.mode === 'zoom') S.mode = 'map'; if (S.seeds) S.seeds.forEach(x => x.r = S.map.leaves.get(x.n) ?? x.r); }
-  const g = fit($('stage'), S.W, S.H); if (S.mode === 'scan') return drawScan(g);
+  if (S.mode === 'scan') return; S.back = S.map; S.node = S.disk.root; relayout(); if (still) { S.mode = 'map'; aside(); return; }
+  S.grain = S.disk.used / SEEDS; let start = 0;
+  S.units = fieldOf(S.disk.root).map(n => { const hidden = n.t === 7, u = { n, hidden, s: n.s, start, R: 0, seeds: [] }; if (!hidden) start += n.s;
+    const L = (n.shut || !n.c ? [n] : leavesOf(n)).map((x, i) => ({ n: x, i })), inner = n.shut ? leavesOf(n) : null, mixed = L.sort((a, b) => (a.i * 37 + 11) % 53 - (b.i * 37 + 11) % 53);
+    let got = 0; for (const x of mixed) { const m = Math.max(1, Math.round(x.n.s / S.grain)); x.from = got / n.s; got += x.n.s; x.to = got / n.s; for (let q = 0; q < m; q++) { const kind = inner ? inner[Math.floor((q + .5) / m * inner.length)] : x.n; u.seeds.push({ leaf: x.n, kind, q, m }); } }
+    u.found = mixed; u.seeds.forEach((s, i) => s.i = i); [...u.seeds].sort((a, b) => a.kind.t - b.kind.t || b.leaf.s - a.leaf.s).forEach((s, i) => s.j = i); return u; });
+  S.known = start; S.sx = -40; S.t = 0; S.side = -1; S.mode = 'scan'; aside(); }
+const reading = t => { const p = clamp(t / T.read); return clamp(p + .03 * Math.sin(p * TAU * 2) * (1 - p)); }; // a real disk is not even either
+const bar = (g, x, y, a, half, w, r, col) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; g.beginPath(); g.roundRect(-half, -w / 2, half * 2, w, Math.min(r, w / 2, half)); g.fill(); g.restore(); };
+function drawScan(g, dt) {
+  const { W, H, t } = S, t1 = T.gather, t2 = t1 + T.read, t3 = t2 + T.sort, t4 = t3 + T.rest, t5 = t4 + T.fly, rows = W < 560 ? 2 : 1, U = S.units;
+  const p = S.prog = reading(t - t1), bytes = p * S.known, sort = smooth((t - t2) / T.sort), leave = smooth((t - t4) / .7), rise = smooth((t - t1 + .7) / .8), set = smooth((t - t2) / .8);
+  // Weights are known only as far as the disk has been read, so the field makes room as flowers grow.
+  let current = U.findLast(u => !u.hidden && bytes >= u.start) ?? U[0]; const reads = t > t1 && p < 1;
+  for (const u of U) { u.v = u.hidden ? (p >= 1 ? u.s * smooth((t - t2) / .5) : 0) : clamp(bytes - u.start, 0, u.s); u.share = u.v / u.s; u.open = u.hidden ? 0 : smooth(u.v / Math.min(u.s, S.disk.used * .02)); u.k = u.v / S.grain; }
+  const per = Math.ceil(U.length / rows), rowH = H / rows, line1 = 38; let step = 9;
+  for (let r = 0; r < rows; r++) { const row = U.slice(r * per, (r + 1) * per), want = d => row.map(u => Math.max(17, d * 1.2 * Math.sqrt(u.k))); let R = want(step); while (step > 3 && (R.reduce((a, x) => a + Math.max(64, 2 * x + 10), 0) > W - 16 || Math.max(...R) > rowH * .285)) R = want(step -= .1); }
+  S.step = S.step ? mix(S.step, step, 1 - Math.exp(-dt * 6)) : step;
+  for (let r = 0; r < rows; r++) { const row = U.slice(r * per, (r + 1) * per), ground = rowH * (r + 1) - line1; row.forEach(u => u.R = Math.max(17, S.step * 1.2 * Math.sqrt(u.k)) * smooth((t - .2) / .8)); const w = row.map(u => Math.max(Math.min(64, (W - 16) / row.length), 2 * u.R + 10)), free = (W - 16 - w.reduce((a, x) => a + x, 0)) / row.length; let x = 8; row.forEach((u, i) => { u.w = w[i] + free; u.x = x + u.w / 2; x += u.w; u.ground = ground; u.stem = 34 + 10 * (i % 2) + Math.min(40, rowH * .08) + u.R * .15; u.y = ground - u.stem - u.R * mix(.3, 1, u.open); }); }
+  const over = current.x + Math.sin(t * .9) * 8, target = t < t1 ? U[0].x : p >= 1 ? W + 60 : over; S.sx = mix(S.sx, target, 1 - Math.exp(-dt * (p >= 1 ? 1.6 : 3))); const rowTop = current.ground - rowH + line1, sy = rowTop + 40 + (1 - rise) * 120 + set * 90, sx = S.sx, r0 = Math.min(22, W * .045), lamp = rise * (1 - set);
+  g.globalAlpha = 1 - leave; for (let i = 0; i < rows; i++) { const y = rowH * (i + 1) - line1; dash(g, W / 2, y, 0, (W / 2 - 8) * smooth(t / .6), 1, C.muted); }
+  // Light is drawn with lines as well.
+  if (reads || lamp > 0 && p < 1) { const n = 13; for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, tx = current.x + u * current.R * .55, ty = current.y - Math.sqrt(1 - u * u * .8) * current.R * .5, k = (t * .9 + i * .37) % 1, a = [mix(sx + u * r0, tx, .2 + k * .55), mix(sy + r0 * 1.2, ty, .2 + k * .55)], b = [mix(sx + u * r0, tx, .42 + k * .55), mix(sy + r0 * 1.2, ty, .42 + k * .55)]; g.globalAlpha = lamp * .75 * clamp(1.4 - Math.abs(sx - current.x) / 70) * Math.sin(Math.PI * k); line(g, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b], 1.6, C.sun); } }
+  g.globalAlpha = 1; sun(g, sx, sy, r0, lamp);
+  for (const u of U) { const me = u === current && reads, face = lamp * (1 - sort), yaw = clamp((sx - u.x) / (W * .45), -1, 1) * .7 * face * u.open, pitch = .22 * face * u.open, o = { yaw, pitch, seeds: false, open: u.open, gray: u.hidden ? 1 : .75 * (1 - smooth(u.v / u.s * 8)), wind: a => (me ? .05 : .025) * Math.sin(t * 2.4 + a * 3 + u.x) }, see = view(o), K = u.seeds.length, fr = frameOf(u);
+    const live = petals(o, u.R, Math.min(6, veinsFor(u.R))), f = smooth((t - t4) / (T.fly * .8));
+    if (leave < 1) { g.globalAlpha = 1 - leave; const stem = (u.ground - u.y) / u.R, top = u.y + mix(0, .98, u.open) * u.R, col = hex(C.second, C.muted, o.gray); bundle(g, [[u.x, u.ground], [u.x, (u.ground + top) / 2], [u.x, top]], u.R, u.R < 30 ? 2 : 4, Math.max(1.2, u.R * .03), col); for (const s of [-1, 1]) leaf(g, u.x, u.ground - 8 - (s > 0 ? 9 : 0), u.x + s * Math.min(30, 12 + u.R * .3), u.ground - 20 - (s > 0 ? 10 : 0), 40, col, 4); g.globalAlpha = 1; }
+    // Petals become the frame of the folder.
+    g.globalAlpha = 1 - smooth((f - .75) / .25); const round = 2 * (fr[2] + fr[3]), edge = d => { d = (d % round + round) % round; return d < fr[2] ? [fr[0] + d, fr[1]] : (d -= fr[2]) < fr[3] ? [fr[0] + fr[2], fr[1] + d] : (d -= fr[3]) < fr[2] ? [fr[0] + fr[2] - d, fr[1] + fr[3]] : [fr[0], fr[1] + fr[3] - (d - fr[2])]; };
+    if (f < 1) live.forEach((q, i) => { const e = round * i / live.length, l = round / live.length; line(g, q.p.map(([x, y], j) => { const A = [u.x + x * u.R, u.y + y * u.R]; return f ? A.map((v, k) => mix(v, edge(e + l * j / 2)[k], f)) : A; }), mix(Math.max(.6, q.w * u.R), 1.2, f), hex(petalInk(q.a, C), C.muted, Math.max(o.gray, f * .6))); }); g.globalAlpha = 1;
+    // Seeds appear as files are found, then sort by kind, then fly.
+    const size = S.step * u.open, shown = u.share * K;
+    for (const s of u.seeds) { const age = shown - s.i, on = u.hidden ? 0 : clamp(age); const at = i => { const rr = .6 * size * Math.sqrt(i + .5), a = i * GOLD, [x, y] = see([Math.sin(a) * rr / u.R, -Math.cos(a) * rr / u.R, .12 * (1 - Math.min(1, i / K))]); return [u.x + x * u.R, u.y + y * u.R]; }, A = at(s.i), B = at(s.j); const X = mix(A[0], B[0], sort), Y = mix(A[1], B[1], sort), ang = mix(s.i * GOLD, s.j * GOLD, sort) % TAU - Math.PI / 2, col = colorOf(s.kind), hot = reads && me && age < 7 ? 1 - age / 7 : 0;
+      if (t < t1) { const old = S.back.leaves.get(s.leaf); if (!old) continue; const c = smooth((t - .25 * (s.i / K)) / .75); if (c >= 1) continue; const bx = old[0] + 1 + (s.q + .5) / s.m * (old[2] - 2); g.globalAlpha = 1 - smooth((c - .7) / .3); bar(g, mix(bx, u.x, c), mix(old[1] + old[3] / 2, u.y, c), Math.PI / 2, mix(old[3] / 2 - 1, 5, c), mix((old[2] - 2) / s.m + .4, 2, c), 3 * c, colorOf(s.leaf)); g.globalAlpha = 1; continue; }
+      const F = smooth((t - t4 - .35 * (s.j / K)) / (T.fly - .4)); if (F > 0) { const r = S.map.leaves.get(s.leaf); if (!r) continue; const tx = r[0] + 1 + (s.q + .5) / s.m * (r[2] - 2), ty = r[1] + r[3] / 2, turn = ((Math.PI / 2 - ang + Math.PI / 2) % Math.PI + Math.PI) % Math.PI - Math.PI / 2; bar(g, mix(X, tx, F), mix(Y, ty, F) - Math.sin(Math.PI * F) * 26, ang + turn * smooth(F * 2.2), mix(S.step * .42, r[3] / 2 - 1, F), mix(S.step * .42, (r[2] - 2) / s.m + .4, F), mix(size, 2, F), u.hidden ? C.none : hex(col, colorOf(s.leaf), F)); continue; }
+      if (on > 0) dash(g, X, Y, ang, size * .29 * on * (1 + .7 * hot), size * .46 * on, hex(col, C.sun, hot)); }
+    // The name and the live weight.
+    g.globalAlpha = smooth((t - .6) / .4) * (1 - leave); g.textAlign = 'center'; const name = u.hidden ? 'нет доступа' : u.n.n, cut = (s, font) => { g.font = font; while (s.length > 3 && g.measureText(s).width > u.w - 4) s = s.slice(0, -2) + '…'; return s; }; g.fillStyle = me ? C.ink : C.muted; g.fillText(cut(name, `${me ? 600 : 400} 13px Onest`), u.x, u.ground + 15); g.fillStyle = C.ink; g.fillText(cut(u.v ? gb(u.v) : u.hidden ? 'в конце' : 'ждёт', '600 13px Onest'), u.x, u.ground + 31); g.textAlign = 'left'; g.globalAlpha = 1; }
+  // Words around the picture live too.
+  const cur = current.found.findLast?.(x => current.share >= x.from) ?? current.found[0]; $('name').textContent = p < 1 ? `Читаю: ${current.n.n}` : 'Раскладываю карту'; $('path').textContent = p < 1 && t > t1 ? pathOf(cur.n) : ''; $('size').textContent = `${Math.round(S.disk.files * p)} тыс. файлов · ${gb(bytes)} из ${gb(S.disk.used)}`;
+  const tick = Math.floor(t * 8); if (tick !== S.side) { S.side = tick; const kinds = [...TYPES, 'Прочее'].map((n, i) => ({ n, i, s: 0 })); let top = null; for (const u of U) if (!u.hidden) for (const x of u.found) { const k = clamp((u.share - x.from) / (x.to - x.from)); if (!k) continue; const parts = x.n.c ? leavesOf(x.n) : [x.n]; for (const l of parts) { kinds[l.t].s += l.s * k; if (k === 1 && l.s > (top?.s ?? 0)) top = l; } } const max = Math.max(...kinds.map(k => k.s), 1);
+    $('side').innerHTML = `<p style="margin:2px 8px 8px"><b>Что нашлось</b></p>` + kinds.map(k => `<div class="kind"><b>${k.n}</b><em>${k.s ? gb(k.s) : '–'}</em><i style="width:${k.s / max * 100}%;background:${colorOf({ t: k.i })}"></i></div>`).join('') + (top ? `<p class="note" style="margin:12px 8px 0">Самый большой файл пока<br><span style="color:var(--ink)">${top.n}, ${gb(top.s)}</span></p>` : ''); }
+  if (t > t5) { S.mode = 'map'; S.t = 0; S.step = 0; aside(); } }
+function drawStage(dt) {
+  const box = $('stage').parentElement.getBoundingClientRect(); if (box.width !== S.W || box.height !== S.H) { S.W = box.width; S.H = box.height; relayout(); if (S.mode === 'zoom') S.mode = 'map'; }
+  const g = fit($('stage'), S.W, S.H); if (S.mode === 'scan') return drawScan(g, dt);
   if (S.mode === 'zoom') { const p = smooth(S.t / .6); g.save(); g.beginPath(); g.rect(5, 5, S.W - 10, S.H - 10); g.clip(); for (const i of S.items) block(g, lerpR(i.a, i.b, p), i.c0 ? hex(i.c0, colorOf(i.n), p) : colorOf(i.n)); g.restore(); labels(g, S.map, smooth((S.t - .5) / .25)); if (S.t > .75) S.mode = 'map'; return; }
-  for (const [n, r] of S.map.leaves) { block(g, r, colorOf(n)); if (n.shut) { g.save(); g.globalAlpha = .55; const k = 34, m = Math.min(r[2], r[3]) * .3; for (let i = 0; i < k; i++) { const [x, y] = seedAt(i, k); dot(g, r[0] + r[2] / 2 + x * 2 * m, r[1] + r[3] / 2 + 12 + y * 2 * m, m * .1, '#fff'); } g.restore(); } }
+  for (const [n, r] of S.map.leaves) { block(g, r, colorOf(n)); if (n.shut) { g.save(); g.globalAlpha = .55; const k = 34, m = Math.min(r[2], r[3]) * .3; for (let i = 0; i < k; i++) { const [x, y] = seedAt(i, k); dash(g, r[0] + r[2] / 2 + x * 2 * m, r[1] + r[3] / 2 + 12 + y * 2 * m, i * GOLD - Math.PI / 2, m * .07, m * .09, '#fff'); } g.restore(); } }
   labels(g, S.map, smooth(S.t / .25)); const h = S.hover && (S.map.leaves.get(S.hover) ?? S.map.folders.find(f => f.n === S.hover)?.r); if (h) { g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.roundRect(h[0] + 1, h[1] + 1, h[2] - 2, h[3] - 2, 3); g.stroke(); } }
-function foot() { const n = S.hover ?? S.node; $('name').textContent = S.mode === 'scan' ? `Проверяю диск ${S.disk.id}` : n.n; $('path').textContent = S.mode === 'scan' ? '' : n.shut && n !== S.node ? 'D:\\wsl\\Ubuntu\\ext4.vhdx' : pathOf(n); if (S.mode !== 'scan') $('size').textContent = n === S.disk.root ? `Занято ${gb(S.disk.used)} из ${S.disk.total}` : gb(n.s); }
+function foot() { const n = S.hover ?? S.node; if (S.mode === 'scan') return; $('name').textContent = n.n; $('path').textContent = n.shut && n !== S.node ? 'D:\\wsl\\Ubuntu\\ext4.vhdx' : pathOf(n); if (S.mode !== 'scan') $('size').textContent = n === S.disk.root ? `Занято ${gb(S.disk.used)} из ${S.disk.total}` : gb(n.s); }
 function aside() { const busy = S.mode === 'scan'; $('up').disabled = busy || S.node === S.disk.root; $('scan').disabled = busy; $('scan').textContent = busy ? 'Проверяю…' : 'Проверить диск'; [...$('disks').children].forEach((b, i) => { b.setAttribute('aria-pressed', DISKS[i] === S.disk); b.disabled = busy; });
-  const kids = busy ? [] : [...S.node.c].sort((a, b) => b.s - a.s); $('side').innerHTML = kids.length ? kids.map((k, i) => `<button data-i="${i}"><b>${k.n}</b><em>${gb(k.s)}</em><i style="width:${Math.max(2, k.s / kids[0].s * 100)}%"></i></button>`).join('') : '<p class="note" style="padding:8px">Список появится вместе с картой.</p>';
+  if (busy) return foot(); const kids = busy ? [] : [...S.node.c].sort((a, b) => b.s - a.s); $('side').innerHTML = kids.length ? kids.map((k, i) => `<button data-i="${i}"><b>${k.n}</b><em>${gb(k.s)}</em><i style="width:${Math.max(2, k.s / kids[0].s * 100)}%"></i></button>`).join('') : '<p class="note" style="padding:8px">Список появится вместе с картой.</p>';
   [...$('side').querySelectorAll('button')].forEach((b, i) => { b.onclick = () => kids[i].c && show(kids[i]); b.onmouseenter = b.onfocus = () => { S.hover = kids[i]; foot(); }; b.onmouseleave = () => { S.hover = null; foot(); }; }); foot(); }
 const hit = e => { if (S.mode !== 'map') return null; const b = $('stage').getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; for (const [n, r] of S.map.leaves) if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return n; return S.map.folders.findLast(f => x >= f.r[0] && x < f.r[0] + f.r[2] && y >= f.r[1] && y < f.r[1] + f.r[3])?.n ?? null; };
 $('stage').onmousemove = e => { const n = hit(e); if (n !== S.hover) { S.hover = n; foot(); } $('stage').style.cursor = n ? 'pointer' : ''; }; $('stage').onmouseleave = () => { S.hover = null; foot(); };
@@ -196,7 +223,7 @@ const TURNS = [
   { t: 'Семечки ищут укладку', d: 'Спирали расходятся и снова смыкаются без пустот', o: (s, k) => ({ div: GOLD + .055 * k * Math.sin(TAU * s / sec('header-life')) }) },
   { t: 'Поворачивается за солнцем', d: 'Солнце проходит, цветок провожает его', sun: 1, o: (s, k) => { const a = Math.cos(TAU * s / sec('header-life') / 1); return { yaw: -a * .8 * k, pitch: .25 * k }; } },
   { t: 'Ветер в лепестках', d: 'Лепестки ложатся волной', o: (s, k) => ({ wind: a => .2 * k * Math.sin(TAU * s / 1.6 - a * 2) ** 3 }) },
-  { t: 'Солнечный зайчик', d: 'Свет пробегает по спирали от середины к краю', o: (s, k) => ({ light: i => k * Math.max(0, 1 - Math.abs(i - (s % 2.4) / 2.4 * (N + 14) + 5) / 6) }) }];
+  { t: 'Солнечный зайчик', d: 'Свет пробегает по спирали от середины к краю', o: (s, k) => ({ light: v => k * Math.max(0, 1 - Math.abs(v - (s % 2.4) / 2.4 * 1.25 + .1) / .12) }) }];
 let all = false; TURNS.forEach(x => { const f = document.createElement('figure'); f.innerHTML = `<canvas></canvas><h3>${x.t}</h3><p class="note">${x.d}</p>`; x.c = own(f.firstChild, 190); x.c.tabIndex = 0; x.k = 0; x.s = 0; f.onmouseenter = () => x.on = 1; f.onmouseleave = () => x.on = 0; f.onclick = () => x.once = sec('header-life'); $('turns').append(f); });
 $('all').onclick = () => $('all').setAttribute('aria-pressed', all = !all);
 const drawTurn = (x, dt) => { const on = !still && (all || x.on || x.once > 0); x.once = Math.max(0, (x.once ?? 0) - dt); x.k = clamp(x.k + (on ? dt : -dt) / .6); x.s = x.k > 0 ? x.s + dt : 0; const k = smooth(x.k), g = fit(x.c, 190, 190); if (x.sun) { const a = Math.cos(TAU * x.s / sec('header-life')); sun(g, 95 - a * 72, 24 + Math.abs(a) * 14, 9, k); } plant(g, 95, 88, x.sun ? mix(68, 56, k) : 68, { fill: .8, ...x.o(x.s, k) }, C, 1.45); };
@@ -216,34 +243,51 @@ MENU.forEach(row => { const b = document.createElement('button'), c = own(docume
 const iconCache = new Map(); function icon(row, dt) {
   const [H, L] = [sec('hover'), sec('lap')], cycle = 2 * H + L + sec('shake') + sec('hover-rest'); let shake = 0, live = 0;
   if (row.on && !still) { row.t += dt; const t = row.t % cycle; if (t < H) row.p = Math.max(row.t < H ? row.p : 0, t / H); else if (t < H + L) { row.p = 1; live = t - H; } else if (t < 2 * H + L) row.p = 1 - (t - H - L) / H; else { row.p = 0; if (t < 2 * H + L + sec('shake')) shake = Math.sin((t - 2 * H - L) / sec('shake') * TAU * 2) * .12; } } else row.p = Math.max(0, row.p - dt / H);
-  const g = fit(row.c, 30, 30), p = smooth(row.p), lines = petals({ wind: live ? a => .16 * Math.sin(Math.PI * live / L) * Math.sin(live * 4 - a * 2) : 0 }).sort((a, b) => place(a.p) - place(b.p));
-  if (!iconCache.has(row[0])) { const r = window.iconRays(SET, row[1], 49), h = r.find(x => x.hero); iconCache.set(row[0], { rays: r.filter(x => !x.hero).map(x => ({ p: pts(x), w: x.width })).sort((a, b) => place(a.p) - place(b.p)), hero: pts(h), w: h.width, bent: !!h.across }); } const I = iconCache.get(row[0]), k = 14 / 1;
-  g.translate(15, 15); g.rotate(shake); const n = lines.length; I.rays.slice(0, n).forEach((r, i) => { const l = lines[i], back = Math.hypot(r.p[0][0] - l.p[0][0], r.p[0][1] - l.p[0][1]) > Math.hypot(r.p[0][0] - l.p[2][0], r.p[0][1] - l.p[2][1]), q = back ? [...l.p].reverse() : l.p; line(g, r.p.map((v, j) => v.map((z, e) => mix(z, q[j][e], p) * k)), mix(r.w, l.w * 1.25, p) * k, hex(C.ink, hex(C.first, C.second, .5 + .5 * Math.sin(l.a - .7)), p)); });
+  const g = fit(row.c, 30, 30), p = smooth(row.p), lines = petals({ wind: live ? a => .16 * Math.sin(Math.PI * live / L) * Math.sin(live * 4 - a * 2) : 0 }, 14, 4).sort((a, b) => place(a.p) - place(b.p));
+  if (!iconCache.has(row[0])) { const r = window.iconRays(SET, row[1], lines.length), h = r.find(x => x.hero); iconCache.set(row[0], { rays: r.filter(x => !x.hero).map(x => ({ p: pts(x), w: x.width })).sort((a, b) => place(a.p) - place(b.p)), hero: pts(h), w: h.width, bent: !!h.across }); } const I = iconCache.get(row[0]), k = 14 / 1;
+  g.translate(15, 15); g.rotate(shake); const n = lines.length; I.rays.slice(0, n).forEach((r, i) => { const l = lines[i], back = Math.hypot(r.p[0][0] - l.p[0][0], r.p[0][1] - l.p[0][1]) > Math.hypot(r.p[0][0] - l.p[2][0], r.p[0][1] - l.p[2][1]), q = back ? [...l.p].reverse() : l.p; line(g, r.p.map((v, j) => v.map((z, e) => mix(z, q[j][e], p) * k)), mix(Math.max(r.w, .1), l.w, p) * k, hex(C.ink, petalInk(l.a, C), p)); });
   if (I.rays.length > n) { g.globalAlpha = 1 - p; I.rays.slice(n).forEach(r => line(g, r.p.map(v => v.map(z => z * k)), r.w * k, C.ink)); g.globalAlpha = 1; }
   const M = 21, h = I.hero, along = t => I.bent ? t < .5 ? [0, 1].map(e => mix(h[0][e], h[1][e], t * 2)) : [0, 1].map(e => mix(h[1][e], h[2][e], t * 2 - 1)) : [0, 1].map(e => (1 - t) ** 2 * h[0][e] + 2 * t * (1 - t) * h[1][e] + t * t * h[2][e]);
-  for (let i = 0; i < M; i++) { const a = along(i / (M - 1)), b = seedAt(i, M); dot(g, mix(a[0], b[0], p) * k, mix(a[1], b[1], p) * k, mix(I.w / 2, .075, p) * k, C.seed); } }
+  for (let i = 0; i < M; i++) { const a = along(i / (M - 1)), b = seedAt(i, M); dot(g, mix(a[0], b[0], p) * k, mix(a[1], b[1], p) * k, mix(Math.max(I.w / 2, .055), .075, p) * k, C.seed); } }
 
-// ---------- update ----------
-const U = { p: 0, on: 0, done: 0 }; own($('load'), 180); $('get').onclick = () => { if (U.on) return; if (U.done) { U.done = U.p = 0; } U.on = 1; if (still) { U.p = 1; } };
-function drawLoad(dt) { if (U.on) { U.p = Math.min(1, U.p + dt / 4.5); if (U.p >= 1) { U.on = 0; U.done = 1e-6; } } if (U.done) U.done += dt; const k = U.done ? still ? 1 : smooth(U.done / .8) : 0, g = fit($('load'), 180, 180); sun(g, 150, mix(-30, 26, k), 11, k); plant(g, 88, 84, 62, { fill: U.on || U.done ? U.p : 0, yaw: .55 * k, pitch: .2 * k, light: i => U.on ? clamp(1 - Math.abs(U.p * N - i) / 3) : 0 }, C, 1.5);
-  $('loadt').textContent = U.on ? 'Скачиваю версию 2.1' : U.done ? 'Готово к установке' : 'Вышла версия 2.1'; $('loads').textContent = U.on ? `${Math.round(46 * U.p)} из 46 МБ` : U.done ? 'Программа перезапустится сама' : '46 МБ'; $('get').textContent = U.done ? 'Показать ещё раз' : 'Скачать'; $('get').disabled = !!U.on; }
+// ---------- update: the new version grows from a seed ----------
+const MB = 46, U = { s: 'found', t: 0, p: 0, sag: 0 }, go = s => { U.s = s; U.t = 0; }; $('load').style.width = '300px'; $('load').style.height = '320px';
+$('get').onclick = () => { if (U.s === 'found') { U.p = still ? 1 : 0; go(still ? 'ready' : 'plant'); } else if (U.s === 'lost') go('grow'); else if (U.s === 'ready') go(still ? 'fresh' : 'drop'); else if (U.s === 'fresh') { U.p = 0; go('found'); } };
+$('cut').onclick = () => go('lost');
+function drawLoad(dt) {
+  U.t += dt; if (U.s === 'plant' && U.t > .8) go('grow'); if (U.s === 'grow') { U.p = Math.min(1, U.p + dt / 8 * (1 + .6 * Math.sin(U.t * 1.7))); if (U.p >= 1) go('ready'); } if (U.s === 'drop' && U.t > 1.5) go('fresh');
+  U.sag = mix(U.sag, U.s === 'lost' ? 1 : 0, 1 - Math.exp(-dt * 3)); const g = fit($('load'), 300, 320), X = 140, Y = 268, p = U.p, done = U.s === 'ready' || U.s === 'drop' || U.s === 'fresh', open = U.s === 'ready' ? still ? 1 : smooth(U.t / 1.2) : done ? 1 : 0, sway = still ? 0 : Math.sin(now * 1.7) * 3 * p;
+  const soil = U.s === 'plant' ? smooth(U.t / .8) : U.s === 'drop' ? smooth((U.t - .5) / 1) : 0;
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 7 - i; j++) dash(g, X + (j - (6 - i) / 2) * 32 + (i % 2) * 6, Y + i * 8, 0, 11 - i, 1.3, i ? C.muted : C.ink); // the ground
+  const seed = (x, y, k = 1) => { for (let i = -3; i <= 3; i++) line(g, [[x, y - 11 * k], [x + i * 3.4 * k, y + 1], [x, y + 9 * k]], 1.3, C.seed); };
+  if (U.s === 'found') { const hop = still ? 0 : Math.abs(Math.sin(now * 2)) * 5; sun(g, X, Y - 60, 13, .9); seed(X, Y - 12 - hop, 1.2); }
+  if (U.s === 'plant') seed(X, Y - 12 + soil * 26, mix(1.2, .8, soil)); if (U.s === 'grow' || U.s === 'lost') { g.globalAlpha = .6; seed(X, Y + 14, .8); g.globalAlpha = 1; }
+  if (U.s === 'grow') for (let i = 0; i < 16; i++) { const f = (now * (.8 + .06 * (i % 5)) + i * .381) % 1, x = X - 112 + (i * 61) % 224, top = 8, y = mix(top, Y - 4, f * f); if (Math.abs(x - X) < 46 && y > Y - p * 190 - 60) continue; g.globalAlpha = .75 * Math.min(1, f * 6, (1 - f) * 8); dash(g, x, y, Math.PI / 2, 5 + 5 * f, 1.5, C.types[0]); } g.globalAlpha = 1; // rain falls only while bytes come
+  if (p > 0 || done) { const h = 188 * p, R = mix(10, 52, smooth(p)), hx = X + sway + U.sag * 16 * p, hy = Y - h + U.sag * 10 * p, foot = [X, Y], mid = [X - sway * .6 - U.sag * 8, Y - h * .55], at = t => [0, 1].map(k => (1 - t) ** 2 * foot[k] + 2 * t * (1 - t) * mid[k] + t * t * [hx, hy][k]);
+    const col = hex(C.second, C.muted, U.sag * .7), yaw = .5 * open; bundle(g, [foot, mid, [hx, hy + open * R * .9]], 60, 5, 2.4 + 1.2 * p, col);
+    [[.22, -1], [.4, 1], [.6, -1]].forEach(([a, s]) => { const height = a * 188, k = smooth((h - height) / 50); if (k <= 0) return; const [x, y] = at(clamp(height / h) * .96); leaf(g, x, y, x + s * 46 * k, y - (16 - U.sag * 34) * k, 60, col, 6); });
+    head(g, hx, hy, R, { open, mood: U.sag * .5, yaw, pitch: .15 * open, gray: U.sag * .7, light: open ? v => clamp(1 - Math.abs(U.t * 1.1 - .4 - v) * 5) : null }); if (done && open > .2) sun(g, 256, mix(-20, 44, open), 13, open); if (U.s === 'drop') { const f = clamp(U.t / 1); seed(mix(hx, X + 62, f), mix(hy, Y - 6, f * f) + soil * 18, .8); } }
+  const mb = Math.round(MB * p), W = { found: ['Вышла версия 2.1', `${MB} МБ. Проверка дисков продолжит работать`, 'Скачать'], plant: ['Начинаю скачивать', `0 из ${MB} МБ`, 'Скачать'], grow: ['Скачиваю версию 2.1', `${mb} из ${MB} МБ`, 'Скачать'], lost: ['Нет связи', `Скачано ${mb} из ${MB} МБ. Продолжу с этого места`, 'Продолжить'], ready: ['Версия 2.1 готова', 'Программа закроется и откроется уже новой', 'Перезапустить'], drop: ['Перезапускаю', 'Семечко новой версии ложится в землю', 'Перезапустить'], fresh: ['Стоит версия 2.1', 'Новее пока нет', 'Показать ещё раз'] }[U.s];
+  if ($('loadt').textContent !== W[0]) $('loadt').textContent = W[0]; $('loads').textContent = W[1]; $('get').textContent = W[2]; $('get').disabled = ['plant', 'grow', 'drop'].includes(U.s); $('cut').style.visibility = U.s === 'grow' ? 'visible' : 'hidden'; }
 
 // ---------- controls and frames ----------
 const group = (id, list, set) => list.forEach(([t, v], i) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', !i); b.onclick = () => { set(v); [...$(id).children].forEach(x => x.setAttribute('aria-pressed', x === b)); }; $(id).append(b); });
-group('speed', [['Как есть', 1], ['Медленно', .4], ['Очень медленно', .15]], v => speed = v); group('look', [['Лепестки контуром', 'petals'], ['Лепестки лучами', 'rays']], v => look = v);
+group('speed', [['Как есть', 1], ['Медленно', .4], ['Очень медленно', .15]], v => speed = v); group('look', [['Линий меньше', .65], ['Как задумано', 1], ['Линий больше', 1.6]], v => dense = v); [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', i === 1));
 const key = () => $('key').innerHTML = [...TYPES.map((t, i) => [t, C.types[i]]), ['Прочее', C.other], ['Не учтено', C.none]].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
 const setTheme = v => { theme = v; C = COLORS[v]; document.documentElement.dataset.theme = v; $('theme').setAttribute('aria-pressed', v === 'dark'); key(); }; $('theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
 $('still').setAttribute('aria-pressed', still); $('still').onclick = () => { still = !still; $('still').setAttribute('aria-pressed', still); if (still && S.mode !== 'map') { S.mode = 'map'; aside(); } };
 own($('sign'), 40); let signK = 0, signS = 0, signOn = 0, signI = 0; $('sign').onmouseenter = () => { signOn = 1; }; $('sign').onmouseleave = () => signOn = 0;
+const eye = new IntersectionObserver(l => l.forEach(e => e.target.inView = e.isIntersecting), { rootMargin: '120px' }), seen = c => c.inView ?? true; [...TURNS.map(x => x.c), $('menu'), $('load'), $('mood')].forEach(c => eye.observe(c));
+let last = 0, hold = false;
 function frame(dt) {
-  now += still ? 0 : dt; S.t += dt; drawStage();
+  now += still ? 0 : dt; S.t += dt; drawStage(dt);
   signK = clamp(signK + (signOn && !still ? dt : -dt) / .6); if (signK > 0) { signS += dt; } else { if (signS > 0) signI++; signS = 0; } const list = [0, 2, 3], live = TURNS[list[(signI + Math.floor(signS / sec('header-life'))) % 3]].o(signS % sec('header-life'), smooth(signK));
-  const away = S.mode === 'scan' ? clamp(S.t / .3) * (1 - smooth((S.t - T.gather - T.read - T.sort - T.rest - .5) / .4)) : 0, low = S.disk.total - S.disk.used; $('sign').style.opacity = 1 - away; sign($('sign'), 40, { fill: S.disk.used / S.disk.total, mood: moodOf(low), ...live });
+  const low = S.disk.total - S.disk.used; sign($('sign'), 40, { fill: S.disk.used / S.disk.total, mood: moodOf(low), ...live });
   menuK = clamp(menuK + (menuOn && !still ? dt : -dt) / .6); menuS = menuK > 0 ? menuS + dt : 0; sign(menuSign, 34, { fill: .8, ...TURNS[2].o(menuS, smooth(menuK)) });
-  TURNS.forEach(x => drawTurn(x, dt)); MENU.forEach(r => icon(r, dt)); drawLoad(dt);
+  TURNS.forEach(x => (seen(x.c) || hold) && drawTurn(x, dt)); if (seen($('menu')) || hold) MENU.forEach(r => icon(r, dt)); if (seen($('load')) || hold) drawLoad(dt); if (!seen($('mood')) && !hold) return;
   const e = still ? 1 : 1 - Math.exp(-dt * 5); m.v = mix(m.v, moodOf(free), e); m.fill = mix(m.fill, 1 - free / 256, e); const o = { fill: m.fill, mood: m.v, wind: a => (still ? 0 : .025) * Math.sin(now * 1.6 + a * 2), yaw: .3 * (1 - m.v) };
   const b = $('mood'), w = b.clientWidth, g = fit(b, w, 400), R = Math.min(105, w * .27); sun(g, w * .86, 62 + m.v * 26, 20, mix(1, .28, m.v)); plant(g, w * .46, 132, R, o, C, 2.42); task.forEach(x => sign(x.c, x.s, { fill: m.fill, mood: m.v, alarm: free < 8 }, x.col)); sign($('hintc'), 56, { fill: m.fill, mood: m.v }); }
 setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); setFree(120); aside();
-let last = 0, hold = false; const loop = t => { if (!hold) { frame(Math.min(.05, (t - last) / 1000) * speed); last = t; } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
-window.mock = { step(s) { hold = true; for (; s > 0; s -= .05) frame(Math.min(s, .05)); }, S, MENU, TURNS, setFree, setTheme, show, DISKS, all: () => $('all').click() };
+const loop = t => { if (!hold) { frame(Math.min(.05, (t - last) / 1000) * speed); last = t; } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+window.mock = { U, go,  step(s) { hold = true; for (; s > 0; s -= .05) frame(Math.min(s, .05)); }, S, MENU, TURNS, setFree, setTheme, show, DISKS, all: () => $('all').click() };
 }</script></body></html>
