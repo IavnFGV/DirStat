@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -33,12 +32,15 @@ internal static class Program
         using var mutex = new Mutex(true, @"Local\DiskSpaceMonitor.SingleInstance", out var first);
         if (!first) return;
         ApplicationConfiguration.Initialize();
-        var logger = new AppLogger(Path.Combine(AppContext.BaseDirectory, "monitor.log"));
-        try { Application.Run(new MonitorContext(logger)); }
+        var location = DataMigration.Run(DataMigration.DefaultDirectory(), AppContext.BaseDirectory, DataMigration.StartupDirectory());
+        var logger = new AppLogger(Path.Combine(location.Directory, "monitor.log"));
+        if (location.Message is not null) logger.Info("Data migration: " + location.Message);
+        if (location.Error is not null) logger.Error("Data migration failed; using " + location.Directory, location.Error);
+        try { Application.Run(new MonitorContext(location, logger)); }
         catch (Exception ex)
         {
             logger.Error("Application startup failed", ex);
-            MessageBox.Show($"Не удалось запустить Disk Space Monitor: {ex.Message}\nПроверьте права записи рядом с EXE.",
+            MessageBox.Show($"Не удалось запустить Disk Space Monitor: {ex.Message}\nПроверьте права записи в {location.Directory}.",
                 "Disk Space Monitor", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -46,48 +48,34 @@ internal static class Program
 
 internal sealed class MonitorContext : ApplicationContext
 {
-    private readonly string dataDirectory = AppContext.BaseDirectory;
+    private readonly string dataDirectory;
     private readonly AppLogger logger;
-    private readonly string configPath;
     private readonly NotifyIcon tray;
     private readonly System.Windows.Forms.Timer timer;
-    private readonly HistoryStore history;
     private readonly WslAgentManager? agent;
+    private readonly SpaceMonitor monitor;
     private readonly MonitorConfig config;
-    private readonly Dictionary<string, DateTimeOffset> alertTimes = new();
     private readonly Dictionary<Color, Icon> icons = new();
     private readonly StatusForm statusForm = new();
     private DiskMapForm? mapForm;
     private WslMapSource? wslMapSource;
     private readonly ToolStripMenuItem startupItem;
     private readonly ToolStripMenuItem analysisItem;
-    private List<DiskReading> drives = new();
-    private WslSnapshot? wsl;
-    private VhdxInfo? vhdx;
-    private DateTimeOffset lastVhdxRead;
-    private Trend wslTrend = new(0, 0, null);
-    private DangerLevel previousWslLevel = DangerLevel.Normal;
-    private bool polling, blink;
-    private DateTimeOffset lastAnalysisRequest;
-    private DateTimeOffset lastPerfLog = DateTimeOffset.UtcNow;
-    private TimeSpan cpuAtLastPerfLog = Process.GetCurrentProcess().TotalProcessorTime;
-    private int refreshCount;
-    private double refreshTotalMs, refreshMaxMs;
-    private string? lastRefreshError;
+    private bool blink;
 
-    public MonitorContext(AppLogger logger)
+    public MonitorContext(DataLocation location, AppLogger logger)
     {
         this.logger = logger;
-        Directory.CreateDirectory(dataDirectory);
-        configPath = Path.Combine(dataDirectory, "config.json");
-        config = MonitorConfig.Load(configPath);
-        history = new HistoryStore(Path.Combine(dataDirectory, "history.csv"), config.HistoryRetentionDays);
+        dataDirectory = location.Directory;
+        var configPath = Path.Combine(dataDirectory, "config.json");
+        config = MonitorConfig.Load(configPath, out var configProblem);
         logger.Info($"Application starting; data={dataDirectory}; drives={string.Join('|', config.Drives)}; WSL={config.WslEnabled}; distribution={config.WslDistribution}; interval={config.WslAgentIntervalSeconds}s");
         if (config.WslEnabled) agent = new WslAgentManager(config.WslDistribution, Path.Combine(AppContext.BaseDirectory, "wsl", "agent.py"), dataDirectory, config.WslAgentIntervalSeconds, logger);
+        monitor = new SpaceMonitor(config, new HistoryStore(Path.Combine(dataDirectory, "history.csv"), config.HistoryRetentionDays, logger), agent, logger);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Показать состояние", null, (_, _) => ShowStatus());
         menu.Items.Add("Обновить сейчас", null, (_, _) => Refresh(true));
-        menu.Items.Add("Запустить / перезапустить агент WSL", null, async (_, _) => { if (agent is not null) await agent.EnsureRunningAsync(true); Refresh(true); });
+        menu.Items.Add("Запустить / перезапустить агент WSL", null, async (_, _) => { if (agent is not null) await agent.RestartAsync(); Refresh(true); });
         analysisItem = new ToolStripMenuItem("Анализировать каталоги WSL", null, (_, _) => RequestAnalysis());
         analysisItem.Enabled = agent is not null;
         menu.Items.Add(analysisItem);
@@ -105,6 +93,12 @@ internal sealed class MonitorContext : ApplicationContext
         timer.Tick += (_, _) => Refresh(false);
         timer.Start();
         Refresh(true);
+        if (configProblem is not null)
+        {
+            logger.Error(configProblem);
+            ShowWarning(configProblem);
+        }
+        if (location.Error is not null) ShowWarning($"Не удалось перенести данные в новую папку: {location.Error.Message} Работаю с папкой {dataDirectory}, при следующем запуске попробую снова.");
     }
 
     private static void Open(string path)
@@ -129,145 +123,39 @@ internal sealed class MonitorContext : ApplicationContext
 
     private void RequestAnalysis()
     {
-        if (agent is null || DateTimeOffset.UtcNow - lastAnalysisRequest < TimeSpan.FromMinutes(10)) return;
-        try { agent.RequestAnalysis(); lastAnalysisRequest = DateTimeOffset.UtcNow; analysisItem.Enabled = false; logger.Info("WSL directory analysis requested"); }
+        try { monitor.AnalyzeDirectories(DateTimeOffset.UtcNow); UpdateAnalysisItem(); }
         catch (Exception ex) { logger.Error("Could not request WSL directory analysis", ex); MessageBox.Show(ex.Message, "Ошибка анализа", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
+    private void UpdateAnalysisItem() => analysisItem.Enabled = monitor.CanAnalyze(DateTimeOffset.UtcNow);
+
     private void Refresh(bool force)
     {
-        if (polling) return;
-        polling = true;
-        var started = Stopwatch.GetTimestamp();
-        try
-        {
-            KeepAgentRunning();
-            var now = DateTimeOffset.UtcNow;
-            var next = new List<DiskReading>();
-            var values = new Dictionary<string, double>();
-            foreach (var name in config.Drives)
-            {
-                try
-                {
-                    var drive = new DriveInfo(name);
-                    var total = drive.TotalSize / 1073741824d;
-                    var free = drive.AvailableFreeSpace / 1073741824d;
-                    var used = total - free;
-                    var trendSamples = history.GetRecent(name, now).ToList();
-                    trendSamples.Add(new UsageSample(now, used));
-                    var trend = Metrics.CalculateTrend(trendSamples, free, now);
-                    var level = Metrics.Level(free, config);
-                    next.Add(new DiskReading(name, total, used, free, total > 0 ? used / total * 100 : 0, trend, level));
-                    values[name] = used;
-                    Alert(name, level, trend, free);
-                }
-                catch (Exception ex) { next.Add(new DiskReading(name, 0, 0, 0, 0, new Trend(0, 0, null), DangerLevel.Normal, ex.Message)); }
-            }
-            drives = next;
-            wsl = agent?.Read();
-            if (agent is null) vhdx = null;
-            else if (now - lastVhdxRead >= TimeSpan.FromSeconds(30))
-            {
-                vhdx = VhdxLocator.Get(agent.Distribution ?? config.WslDistribution);
-                lastVhdxRead = now;
-            }
-            if (vhdx is not null)
-            {
-                var hostDrive = next.FirstOrDefault(d => d.Error is null && string.Equals(d.Name, Path.GetPathRoot(vhdx.Path), StringComparison.OrdinalIgnoreCase));
-                if (hostDrive is not null) vhdx = vhdx with { HostFreeGiB = hostDrive.FreeGiB };
-            }
-            if (wsl is not null)
-            {
-                if (IsWslFresh(now))
-                {
-                    var name = "WSL /";
-                    var effectiveFree = Metrics.EffectiveWslFree(wsl.AvailableGiB, vhdx?.HostFreeGiB);
-                    var trendSamples = history.GetRecent(name, now).ToList();
-                    trendSamples.Add(new UsageSample(now, wsl.UsedGiB));
-                    wslTrend = Metrics.CalculateTrend(trendSamples, effectiveFree, now);
-                    var wslLevel = Metrics.Level(effectiveFree, config);
-                    Alert(name, wslLevel, wslTrend, effectiveFree);
-                    if (wslLevel >= DangerLevel.Critical && previousWslLevel < DangerLevel.Critical) RequestAnalysis();
-                    previousWslLevel = wslLevel;
-                    values[name] = wsl.UsedGiB;
-                }
-            }
-            history.Record(values, now);
-            UpdateTray(now);
-            if (statusForm.Visible) statusForm.UpdateData(drives, wsl, WslStatus(now), config, wslTrend, vhdx);
-            if (force && statusForm.Visible) statusForm.Activate();
-            wslMapSource?.Update(wsl?.TreeScan);
-            analysisItem.Enabled = agent is not null && now - lastAnalysisRequest >= TimeSpan.FromMinutes(10);
-            if (lastRefreshError is not null) { logger.Info("Refresh recovered after: " + lastRefreshError); lastRefreshError = null; }
-        }
-        catch (Exception ex)
-        {
-            var message = "Ошибка обновления: " + ex.Message;
-            tray.Text = message[..Math.Min(63, message.Length)];
-            if (lastRefreshError != message) { logger.Error("Refresh failed", ex); lastRefreshError = message; }
-        }
-        finally
-        {
-            var durationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            refreshCount++;
-            refreshTotalMs += durationMs;
-            refreshMaxMs = Math.Max(refreshMaxMs, durationMs);
-            var now = DateTimeOffset.UtcNow;
-            if (now - lastPerfLog >= TimeSpan.FromMinutes(10))
-            {
-                var cpu = Process.GetCurrentProcess().TotalProcessorTime;
-                logger.Info($"Performance 10min: refreshes={refreshCount}, avgMs={refreshTotalMs / refreshCount:F1}, maxMs={refreshMaxMs:F1}, appCpuMs={(cpu - cpuAtLastPerfLog).TotalMilliseconds:F0}, workingSetMiB={Environment.WorkingSet / 1048576d:F1}");
-                lastPerfLog = now; cpuAtLastPerfLog = cpu;
-                refreshCount = 0; refreshTotalMs = 0; refreshMaxMs = 0;
-            }
-            polling = false;
-        }
+        var state = monitor.Poll(DateTimeOffset.UtcNow);
+        UpdateTray(state);
+        foreach (var alert in state.Alerts) ShowWarning(alert);
+        if (statusForm.Visible) UpdateStatusForm();
+        if (force && statusForm.Visible) statusForm.Activate();
+        wslMapSource?.Update(state.Wsl?.TreeScan);
+        UpdateAnalysisItem();
     }
 
-    private void Alert(string name, DangerLevel level, Trend trend, double free)
+    private void ShowWarning(string message) => tray.ShowBalloonTip(5000, "Disk Space Monitor", message, ToolTipIcon.Warning);
+
+    private void UpdateTray(MonitorState state)
     {
-        if (level >= DangerLevel.Warning) Notify(name, level.ToString(), $"{name}: свободно {free:F1} GiB ({level})");
-        if (trend.GrowthGiBPerMinute >= config.RapidGrowthGiBPerMinute) Notify(name, "rapid", $"Быстрый рост: {name}, {trend.GrowthGiBPerMinute:F2} GiB/мин");
-    }
-
-    private void Notify(string name, string kind, string message)
-    {
-        var key = name + kind;
-        var now = DateTimeOffset.UtcNow;
-        if (alertTimes.TryGetValue(key, out var last) && now - last < TimeSpan.FromMinutes(config.AlertCooldownMinutes)) return;
-        alertTimes[key] = now;
-        tray.ShowBalloonTip(5000, "Disk Space Monitor", message, ToolTipIcon.Warning);
-        logger.Info("Alert: " + message);
-    }
-
-    // Not awaited: WSL start can take tens of seconds (VM boot, wslpath timeouts),
-    // and Windows drives must keep being monitored meanwhile.
-    private async void KeepAgentRunning()
-    {
-        if (agent is null) return;
-        try { await agent.EnsureRunningAsync(); }
-        catch (Exception ex) { logger.Error("WSL agent supervision failed", ex); }
-    }
-
-    private bool IsWslFresh(DateTimeOffset now) =>
-        wsl is not null && now - wsl.Timestamp <= TimeSpan.FromSeconds(Math.Max(30, config.WslAgentIntervalSeconds * 3));
-
-    // Fresh metrics win over the launcher's last message: data is what matters.
-    private string WslStatus(DateTimeOffset now) => !config.WslEnabled ? "отключен" :
-        IsWslFresh(now) ? "работает" :
-        wsl is not null && agent?.Status.StartsWith("Агент запущен", StringComparison.Ordinal) == true ? "устаревшие метрики" :
-        agent?.Status ?? "недоступен";
-
-    private void UpdateTray(DateTimeOffset now)
-    {
-        var free = drives.Where(d => d.Error is null).Select(d => d.FreeGiB).Concat(wsl is not null && IsWslFresh(now) ? new[] { Metrics.EffectiveWslFree(wsl.AvailableGiB, vhdx?.HostFreeGiB) } : Array.Empty<double>()).DefaultIfEmpty(double.NaN).Min();
-        var level = double.IsNaN(free) ? DangerLevel.Normal : Metrics.Level(free, config);
         blink = !blink;
-        var color = level == DangerLevel.Emergency ? (blink ? Color.Red : Color.White) : level == DangerLevel.Critical ? Color.Red : level == DangerLevel.Warning ? Color.Gold : Color.LimeGreen;
+        var color = state.Level switch
+        {
+            DangerLevel.Emergency => blink ? Color.Red : Color.White,
+            DangerLevel.Critical => Color.Red,
+            DangerLevel.Warning => Color.Gold,
+            _ => Color.LimeGreen
+        };
         var icon = IconFor(color);
         if (!ReferenceEquals(tray.Icon, icon)) tray.Icon = icon;
-        var freeText = double.IsNaN(free) ? "нет данных" : $"{free:F1} GiB";
-        var text = $"Мин. остаток: {freeText}; WSL: {WslStatus(now)}";
+        var freeText = state.MinFreeGiB is { } free ? $"{free:F1} GiB" : "нет данных";
+        var text = state.Error is null ? $"Мин. остаток: {freeText}; WSL: {state.WslStatus}" : "Ошибка обновления: " + state.Error;
         tray.Text = text[..Math.Min(63, text.Length)];
     }
 
@@ -296,9 +184,15 @@ internal sealed class MonitorContext : ApplicationContext
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr icon);
 
+    private void UpdateStatusForm()
+    {
+        var state = monitor.State;
+        statusForm.UpdateData(state.Drives, state.Wsl, state.WslStatus, config, state.WslTrend, state.Vhdx);
+    }
+
     private void ShowStatus()
     {
-        statusForm.UpdateData(drives, wsl, WslStatus(DateTimeOffset.UtcNow), config, wslTrend, vhdx);
+        UpdateStatusForm();
         statusForm.Show();
         statusForm.WindowState = FormWindowState.Normal;
         statusForm.Activate();
@@ -314,7 +208,7 @@ internal sealed class MonitorContext : ApplicationContext
                 sources.Add(new WindowsMapSource(drive.Name, dataDirectory, logger));
             mapForm = new DiskMapForm(sources);
         }
-        wslMapSource?.Update(wsl?.TreeScan);
+        wslMapSource?.Update(monitor.State.Wsl?.TreeScan);
         mapForm.Show();
         if (mapForm.WindowState == FormWindowState.Minimized) mapForm.WindowState = FormWindowState.Normal;
         mapForm.Activate();

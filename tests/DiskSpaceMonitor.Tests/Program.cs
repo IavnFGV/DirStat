@@ -148,6 +148,7 @@ try
     File.Delete(logPath + ".1");
 }
 finally { Directory.Delete(tempDirectory); }
+await CoreTests.RunAsync(Check);
 Console.WriteLine($"{count} tests passed");
 
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]

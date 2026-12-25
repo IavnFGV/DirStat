@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace DiskSpaceMonitor;
 
 /// <summary>Where a disk map comes from and how it is (re)scanned.</summary>
-internal abstract class MapSource
+public abstract class MapSource
 {
     public abstract string Title { get; }
     /// <summary>File holding the last finished scan.</summary>
@@ -17,12 +17,14 @@ internal abstract class MapSource
     /// <summary>Something the user should know about how the scan ran (e.g. no admin rights).</summary>
     public string? Notice { get; protected set; }
     public virtual bool AutoScanWhenEmpty => false;
+    /// <summary>Shown on the empty map instead of the usual hint, or null.</summary>
+    public virtual string? EmptyHint => null;
     public virtual bool CanElevate => false;
     public abstract void StartScan(bool tryAdmin);
     public override string ToString() => Title;
 }
 
-internal sealed class WslMapSource : MapSource
+public sealed class WslMapSource : MapSource
 {
     private readonly WslAgentManager agent;
     private readonly AppLogger logger;
@@ -34,10 +36,13 @@ internal sealed class WslMapSource : MapSource
 
     public override string Title => "WSL  /";
     public override string CachePath => agent.TreePath;
-    public override bool AutoScanWhenEmpty => true;
+    /// <summary>Only a click may wake WSL: without a running agent the map waits for it.</summary>
+    public override bool AutoScanWhenEmpty => agent.IsActive;
+    public override string? EmptyHint => agent.State is AgentState.Sleeping or AgentState.Left
+        ? "WSL спит, карта его не будит.\nНажмите «Сканировать», чтобы запустить WSL и прочитать диск." : null;
 
     /// <summary>Until the agent reports our request, its status still describes the previous scan.</summary>
-    private bool Pending => pendingRequest is not null && status?.RequestId != pendingRequest && DateTimeOffset.UtcNow - pendingSince < TimeSpan.FromMinutes(1);
+    private bool Pending => pendingRequest is not null && status?.RequestId != pendingRequest && DateTimeOffset.UtcNow - pendingSince < TimeSpan.FromMinutes(2);
 
     public override bool Running => Pending || status?.State == "running";
 
@@ -47,7 +52,14 @@ internal sealed class WslMapSource : MapSource
     public void Update(TreeScanStatus? next)
     {
         status = next;
+        if (Pending && agent.State == AgentState.Unavailable)
+        {
+            pendingRequest = null;
+            LastError = "WSL " + agent.Status;
+            return;
+        }
         if (pendingRequest is not null && !Pending) pendingRequest = null;
+        if (agent.State == AgentState.Unavailable) return; // keep the reason on screen
         LastError = status?.State == "error" && !Pending ? "Ошибка сканирования WSL: " + status.Error : null;
     }
 
@@ -57,10 +69,11 @@ internal sealed class WslMapSource : MapSource
         pendingSince = DateTimeOffset.UtcNow;
         LastError = null;
         logger.Info("WSL tree scan requested");
+        _ = agent.WakeAsync(); // does not throw: failures become the agent's state
     }
 }
 
-internal sealed class WindowsMapSource : MapSource
+public sealed class WindowsMapSource : MapSource
 {
     private readonly string root;
     private readonly AppLogger logger;

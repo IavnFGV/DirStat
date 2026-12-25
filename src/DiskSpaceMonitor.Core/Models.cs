@@ -16,19 +16,62 @@ public sealed class MonitorConfig
     public int AlertCooldownMinutes { get; set; } = 10;
     public int HistoryRetentionDays { get; set; } = 30;
 
-    public static MonitorConfig Load(string path)
+    private static MonitorConfig CreateDefault() => new()
     {
-        if (!File.Exists(path))
+        Drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name).ToList()
+    };
+
+    /// <summary>
+    /// Never throws because of the file. A broken one is kept as config.broken.json and replaced with
+    /// defaults, so the problem is reported once; one that cannot be read at all is left alone.
+    /// </summary>
+    public static MonitorConfig Load(string path, out string? problem)
+    {
+        problem = null;
+        if (!File.Exists(path)) return SaveDefault(path);
+        try { return Parse(File.ReadAllText(path)); }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
-            var config = new MonitorConfig { Drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name).ToList() };
+            problem = $"Ошибка в config.json: {ex.Message} Работаю с обычными настройками";
+            try
+            {
+                var broken = DataMigration.FreeName(Path.Combine(Path.GetDirectoryName(path)!, "config.broken.json"));
+                File.Move(path, broken);
+                problem += $", прежний файл сохранён как {Path.GetFileName(broken)}.";
+            }
+            catch (Exception move) when (move is IOException or UnauthorizedAccessException)
+            {
+                problem += ".";
+                return CreateDefault(); // Not saved: that would overwrite the only copy.
+            }
+            return SaveDefault(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = $"Не удалось прочитать config.json: {ex.Message} Работаю с обычными настройками.";
+            return CreateDefault();
+        }
+    }
+
+    private static MonitorConfig SaveDefault(string path)
+    {
+        var config = CreateDefault();
+        try
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, JsonSerializer.Serialize(config, JsonOptions.Pretty));
-            return config;
         }
-        var loaded = JsonSerializer.Deserialize<MonitorConfig>(File.ReadAllText(path), JsonOptions.Default) ?? throw new InvalidDataException("Пустая конфигурация");
-        if (loaded.Drives is null || loaded.WslAgentIntervalSeconds < 2 || loaded.HistoryRetentionDays < 1 || loaded.AlertCooldownMinutes < 0 ||
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The defaults work without a file too. */ }
+        return config;
+    }
+
+    private static MonitorConfig Parse(string json)
+    {
+        var loaded = JsonSerializer.Deserialize<MonitorConfig>(json, JsonOptions.Default) ?? throw new InvalidDataException("Пустая конфигурация.");
+        if (loaded.Drives is null || loaded.Drives.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(loaded.WslDistribution) ||
+            loaded.WslAgentIntervalSeconds < 2 || loaded.HistoryRetentionDays is < 1 or > 36500 || loaded.AlertCooldownMinutes < 0 ||
             loaded.EmergencyFreeGiB < 0 || loaded.CriticalFreeGiB < loaded.EmergencyFreeGiB || loaded.WarningFreeGiB < loaded.CriticalFreeGiB || loaded.RapidGrowthGiBPerMinute < 0)
-            throw new InvalidDataException("Некорректные пороги или интервалы в конфигурации");
+            throw new InvalidDataException("Некорректные диски, пороги или интервалы.");
         return loaded;
     }
 }
