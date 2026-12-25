@@ -29,6 +29,7 @@ jobs:
           python3 tests/test_agent_logic.py
           python3 tests/test_wsl_agent.py
           python3 tests/test_treescan.py
+          python3 tests/test_agent_idle.py
 
   build:
     needs: python-tests

@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 
 namespace DiskSpaceMonitor;
 
-internal sealed record VhdxInfo(string Path, double SizeGiB, double? OnDiskGiB, double? HostFreeGiB);
+public sealed record VhdxInfo(string Path, double SizeGiB, double? OnDiskGiB, double? HostFreeGiB);
 
-internal static class VhdxLocator
+public static class VhdxLocator
 {
     public static VhdxInfo? Get(string distribution)
     {

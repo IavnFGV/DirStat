@@ -310,7 +310,7 @@ internal sealed class DiskMapForm : Form
         var lowRights = snapshot?.Elevated == false;
         adminButton.Visible = source.CanElevate && lowRights;
         adminButton.Enabled = !running;
-        map.PlaceholderText = running ? "Идёт сканирование…" : $"Нет данных для {source.Title.Trim()}.\nНажмите «Сканировать».";
+        map.PlaceholderText = running ? "Идёт сканирование…" : source.EmptyHint ?? $"Нет данных для {source.Title.Trim()}.\nНажмите «Сканировать».";
         if (snapshot is null) map.Invalidate();
 
         var parts = new List<string>();

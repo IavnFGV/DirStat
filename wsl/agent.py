@@ -24,6 +24,8 @@ GIB = 1024 ** 3
 ANALYSIS_COOLDOWN = 600
 REPLACE_ATTEMPTS = 6
 ALREADY_RUNNING = 2
+IDLE_EXIT = 3
+IDLE_SECONDS = 60
 LOG = logging.getLogger('disk_space_monitor_agent')
 
 
@@ -248,6 +250,71 @@ class TreeScanner:
             return dict(self.status)
 
 
+def read_processes(proc='/proc'):
+    """{pid: (comm, ppid, state)}. A process that vanishes meanwhile is skipped;
+    any other failure is raised, because then the picture is incomplete."""
+    result = {}
+    for name in os.listdir(proc):
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, name, 'stat'), encoding='utf-8', errors='replace') as stream:
+                text = stream.read()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        # comm may contain spaces and brackets: it ends at the last one.
+        start, end = text.index('('), text.rindex(')')
+        fields = text[end + 1:].split()
+        result[int(name)] = (text[start + 1:end], int(fields[1]), fields[0])
+    return result
+
+
+def other_sessions(processes, pid):
+    """Pids that show somebody else using WSL, or None if that cannot be told.
+
+    WSL 2 gives every wsl.exe its own process tree:
+        init -> SessionLeader -> Relay(<pid>) -> command
+    The agent finds its own SessionLeader among its parents. Everything else that
+    hangs on the same init counts as a user, a session as old as the system
+    included: that is simply the terminal which started WSL. Only the helpers WSL
+    creates by itself do not count: "init" (the Windows file server) and "login"
+    (keeps the systemd user session open; it is not under a SessionLeader).
+    """
+    own = pid
+    seen = set()
+    while own in processes and own not in seen and processes[own][0] != 'SessionLeader':
+        seen.add(own)
+        own = processes[own][1]
+    if own not in processes or own in seen:
+        return None  # WSL 1 or another version of WSL: unknown layout
+    init = processes[own][1]
+    return sorted(other for other, (comm, parent, state) in processes.items()
+                  if other != own and state != 'Z' and
+                  (comm == 'SessionLeader' or parent == init and comm not in ('init', 'login')))
+
+
+class IdleWatch:
+    """Tells when the agent is the only one keeping WSL awake. In doubt it stays."""
+
+    def __init__(self, pid=None, proc='/proc', limit=IDLE_SECONDS):
+        self.pid = pid or os.getpid()
+        self.proc = proc
+        self.limit = limit
+        self.idle_since = None
+
+    def should_leave(self, now, busy):
+        try:
+            others = other_sessions(read_processes(self.proc), self.pid)
+        except (OSError, ValueError, IndexError):
+            others = None
+        if busy or others is None or others:
+            self.idle_since = None
+            return False
+        if self.idle_since is None:
+            self.idle_since = now
+        return now - self.idle_since >= self.limit
+
+
 def exit_when_stdin_closes():
     """The Windows app keeps stdin open. When wsl.exe exits or is killed the pipe
     closes; without this the Linux process would outlive it and hold the lock."""
@@ -270,6 +337,8 @@ def main():
     parser.add_argument('--tree-output', help='tree scan result file (default: beside --output)')
     parser.add_argument('--exit-on-stdin-eof', action='store_true',
                         help='exit when stdin is closed (used by the Windows app)')
+    parser.add_argument('--exit-when-idle', action='store_true',
+                        help=f'exit with code {IDLE_EXIT} when nobody else uses WSL, so that it can sleep')
     args = parser.parse_args()
     if args.interval < 2:
         parser.error('interval must be at least 2 seconds')
@@ -290,12 +359,13 @@ def main():
     previous_time = time.monotonic()
     completed_request, directories, analysis_timestamp = load_previous(args.output)
     last_request = completed_request
-    last_analysis = 0.0
+    last_analysis = None  # not 0: monotonic() is the uptime, small right after WSL has started
     write_error = None
     analysis_thread = None
     analysis_result = []
     tree_request_path = args.tree_request or str(pathlib.Path(args.request).with_name('wsl-tree-request.json'))
     tree = TreeScanner(args.tree_output or str(pathlib.Path(args.output).with_name('wsl-tree.json')))
+    idle = IdleWatch() if args.exit_when_idle else None
     perf_since = time.monotonic()
     perf_samples = 0
     scan_total_ms = 0.0
@@ -318,10 +388,11 @@ def main():
         previous, previous_time = current, started
         request_id = read_request_id(args.request)
         tree_request = read_request_id(tree_request_path)
-        if tree_request and tree_request != tree.completed_request and                 tree.snapshot().get('requestId') != tree_request and not tree.running():
+        if tree_request and tree_request != tree.completed_request and \
+                tree.snapshot().get('requestId') != tree_request and not tree.running():
             tree.start(tree_request)
         if (request_id and request_id != last_request and analysis_thread is None
-                and started - last_analysis >= ANALYSIS_COOLDOWN):
+                and (last_analysis is None or started - last_analysis >= ANALYSIS_COOLDOWN)):
             last_request = request_id
             last_analysis = started
             LOG.info('Directory analysis started; request=%s', request_id)
@@ -368,6 +439,13 @@ def main():
             perf_since = time.monotonic()
             perf_samples = 0
             scan_total_ms = scan_max_ms = json_total_ms = json_max_ms = 0.0
+        # A request that waits for its turn is work too.
+        busy = analysis_thread is not None or tree.running() or bool(request_id and request_id != last_request)
+        if idle is not None and idle.should_leave(time.monotonic(), busy):
+            LOG.info('Nobody else uses WSL; agent exiting so that it can sleep')
+            logging.shutdown()
+            # Not sys.exit: the thread blocked on stdin would break the normal shutdown.
+            os._exit(IDLE_EXIT)
         time.sleep(max(0, args.interval - (time.monotonic() - started)))
 
 
