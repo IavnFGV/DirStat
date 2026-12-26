@@ -60,6 +60,8 @@ internal sealed class DemoDisk : MapSource
         }
     }
 
+    public override IReadOnlyList<long> Kinds => [.. FileKinds.Sums(Load().Tree!).Select(bytes => (long)(bytes * Math.Clamp(At ?? 0, 0, 1)))];
+
     public override string? CurrentPath => ShortName == "WSL" ? "/home" : Folders.Skip(Finished.Count).FirstOrDefault() is { } next ? ShortName + "\\" + next.Name : null;
 
     public override void StartScan(bool tryAdmin) => began ??= Animations.Now;

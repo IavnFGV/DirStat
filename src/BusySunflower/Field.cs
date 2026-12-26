@@ -7,110 +7,150 @@ using DiskSpaceMonitor;
 namespace BusySunflower;
 
 /// <summary>
-/// The disk while it is being read, as a field. Seeds lie in even rows: nothing is known yet. The width of the map is the taken space,
-/// so the place of the sun is the share that has been read, and the seeds behind it are yellow. When a folder has been read to the end,
-/// flowers grow in it, each where its file will be. At the end the petals of one file close up into its block. Nothing changes its place.
+/// The disk while it is being read, as a field. Seeds lie in even rows: nothing is known yet. The width of the map is the taken space, so the
+/// place of the sun is the share that has been read. Behind it flowers come up at once, in the colours of the files just read; when a whole
+/// folder is known, its flowers take the colours of its blocks. At the end the petals grow and uncover the map. Nothing changes its place.
 /// </summary>
 internal sealed class Field
 {
-    private const int Most = 1500;
-    private const double Tile = 330, SunTop = 22;
+    private const int Most = 900;
+    private const double Tile = 680, SunTop = 22;
 
     private readonly DrawingVisual waiting = new(), read = new(), sun = new();
-    private readonly List<Flower> flowers = [];
+    private readonly Flower[] flowers;
     private readonly Meadow meadow;
     private readonly MapColors colours;
     private readonly Box bounds;
-    private readonly (int Columns, int Rows) seeds;
-    private int columnsRead = -1, columnsDone = -1;
-    private int known;
-    private double end, swept, since, last;
+    private readonly int columns, rows;
+    private readonly double[] whole; // When the last flower of a column comes up.
+    private readonly double[] sum = new double[FileKinds.Count], recent = new double[FileKinds.Count];
+    private int columnsRead = -1, columnsDone = -1, planted;
+    private double last = double.NegativeInfinity;
 
     internal ContainerVisual Whole { get; } = new();
 
-    /// <summary>The least area of a block here: a block has at least one flower.</summary>
+    /// <summary>The area of one flower.</summary>
     internal double Least { get; }
+
+    /// <summary>How many flowers have come up.</summary>
+    internal int Up => planted * rows;
 
     internal Field(Box bounds, MapColors colours, double pixels)
     {
-        (this.bounds, this.colours, end, swept) = (bounds, colours, bounds.X, bounds.X);
+        (this.bounds, this.colours) = (bounds, colours);
         Least = Math.Max(Tile, bounds.Area / Most);
         var step = Math.Sqrt(Least);
-        seeds = (Math.Max(1, (int)Math.Round(bounds.W / step)), Math.Max(1, (int)Math.Round(bounds.H / step)));
+        (columns, rows) = (Math.Max(1, (int)Math.Round(bounds.W / step)), Math.Max(1, (int)Math.Round(bounds.H / step)));
+        whole = new double[columns];
+        var (w, h) = (bounds.W / columns / 2, bounds.H / rows / 2);
+        flowers = [.. Enumerable.Range(0, columns * rows).Select(i => new Flower(Column(i / rows), bounds.Y + (i % rows * 2 + 1) * h, w, h))];
         waiting.Opacity = .3;
         meadow = new(new(bounds.Right, bounds.Bottom), pixels, colours.Seed, colours.Sun);
         foreach (var part in new Visual[] { waiting, read, meadow.Whole, sun }) Whole.Children.Add(part);
     }
 
     internal static double Grow => Timings.Get("hover").Seconds;
-    /// <summary>How long the flowers come up from one edge of the map to the other.</summary>
+    /// <summary>How long the flowers come up from one edge of the map to the other when all is known at once.</summary>
     private static double Wave => Timings.Get("morph").Seconds;
     internal static double Close => Timings.Get("bud-open").Seconds;
 
-    /// <summary>Only what is new is planted: the ready folders keep their places.</summary>
-    internal void Plant(MapLayout ready, double now)
+    private double Column(int i) => bounds.X + (i + .5) * bounds.W / columns;
+
+    /// <summary>Bytes of every kind read so far. The next flowers have the colours of what has come since the last time.</summary>
+    internal void Tell(IReadOnlyList<long> kinds)
     {
-        if (ready.End <= end && known == ready.Leaves.Count) return;
-        var fresh = ready.Leaves.Where(leaf => leaf.Box.X >= end - .5).ToList();
-        (swept, since) = (end, now);
-        (end, known) = (Math.Max(end, ready.End), ready.Leaves.Count);
-        Sow(fresh, now);
+        if (kinds.Count != sum.Length) return;
+        var fresh = kinds.Select((bytes, i) => Math.Max(0, bytes - sum[i])).ToArray();
+        if (fresh.Sum() <= 0) return;
+        for (var i = 0; i < sum.Length; i++) (sum[i], recent[i]) = (kinds[i], fresh[i]);
     }
 
-    /// <summary>The disk has been read: the rest of it, and everything at once where the folders were not known on the way.</summary>
-    internal void PlantAll(MapLayout whole, double now)
+    // The same place has the same luck every time: a field that is drawn anew does not flicker.
+    private static double Luck(int i, int salt)
     {
-        Sow([.. whole.Leaves.Where(leaf => leaf.Box.X >= end - .5)], now);
-        (swept, since) = (end, now);
-        end = bounds.Right;
+        var x = (uint)(i * 73856093 ^ salt * 19349663);
+        x = (x ^ x >> 13) * 1274126177;
+        return (x ^ x >> 16) / (double)uint.MaxValue;
     }
 
-    private void Sow(List<MapLeaf> leaves, double now)
+    private Color Guess(int i)
     {
-        if (leaves.Count == 0) return;
-        var left = leaves.Min(leaf => leaf.Box.X);
-        foreach (var leaf in leaves)
+        var at = Luck(i, 1) * recent.Sum();
+        var kind = FileKind.Other;
+        for (var k = 0; k < recent.Length; k++)
         {
-            var box = leaf.Box;
-            var (x, y, w, h) = (box.X + 1, box.Y + 1, box.W - 2, box.H - 2);
-            if (w <= 1 || h <= 1) continue;
-            var count = Math.Max(1, (int)Math.Round(box.Area / Least));
-            var rows = Math.Clamp((int)Math.Round(Math.Sqrt(count * h / w)), 1, count);
-            var colour = colours.Of(leaf);
-            for (int row = 0, from = 0; row < rows; row++)
+            if (recent[k] <= 0) continue;
+            kind = (FileKind)k;
+            if ((at -= recent[k]) <= 0) break;
+        }
+        return colours.Of(kind, (int)(Luck(i, 2) * 3));
+    }
+
+    private void Plant(double front, double now, double wave)
+    {
+        var from = planted;
+        while (planted < columns && Column(planted) <= front)
+        {
+            // Not all of a column at once, or the field would grow by strips.
+            var late = wave * (planted - from) / columns;
+            for (var i = planted * rows; i < (planted + 1) * rows; i++)
             {
-                var to = (int)Math.Ceiling((row + 1d) * count / rows);
-                var (wide, high) = (w / (to - from), h / rows);
-                for (var i = from; i < to; i++) 
-                {
-                    var middle = x + (i - from + .5) * wide;
-                    flowers.Add(new(middle, y + (row + .5) * high, wide / 2, high / 2, colour, now + (middle - left) / bounds.W * Wave));
-                    last = Math.Max(last, flowers[^1].Born);
-                }
-                from = to;
+                flowers[i].Come(Guess(i), now + late + Luck(i, 3) * Grow * .6);
+                whole[planted] = Math.Max(whole[planted], flowers[i].Born);
             }
+            last = Math.Max(last, whole[planted]);
+            planted++;
         }
     }
 
+    /// <summary>The blocks of the ready folders are known: the flowers over them take their colours.</summary>
+    internal void Know(MapLayout ready, double now)
+    {
+        foreach (var leaf in ready.Leaves)
+        {
+            var box = leaf.Box;
+            var colour = colours.Of(leaf);
+            var (left, right) = (Cell(box.X - bounds.X, bounds.W, columns), Cell(box.Right - bounds.X, bounds.W, columns));
+            var (top, bottom) = (Cell(box.Y - bounds.Y, bounds.H, rows), Cell(box.Bottom - bounds.Y, bounds.H, rows));
+            for (var x = left; x < Math.Min(right, planted); x++)
+                for (var y = top; y < bottom; y++) flowers[x * rows + y].Turn(colour, now);
+        }
+    }
+
+    // The first one whose middle is not before this place.
+    private static int Cell(double at, double whole, int count) => Math.Clamp((int)Math.Ceiling(at / whole * count - .5), 0, count);
+
+    /// <summary>The disk has been read: the rest of the flowers come up, and the map to uncover is painted under them.</summary>
+    internal void Finish(MapLayout flowerSized, MapLayout map, double now)
+    {
+        Plant(bounds.Right, now, Wave);
+        Know(flowerSized, now);
+        meadow.Under(map, colours);
+    }
+
     /// <summary>When the last flower is as big as it gets.</summary>
-    internal double Ready => flowers.Count == 0 ? 0 : last + Grow;
+    internal double Ready => planted == 0 ? 0 : last + Grow;
 
     /// <param name="share">How much of the disk has been read, from 0 to 1.</param>
-    /// <param name="closed">0 is a flower, at 1 the petals have closed up into the block.</param>
+    /// <param name="closed">0 is a flower, at 1 the petals have uncovered the map.</param>
     /// <param name="light">How well the sun is seen.</param>
     internal void Draw(double share, double closed, double light, double now)
     {
         var front = bounds.X + bounds.W * share;
-        DrawSeeds(front, Math.Min(end, swept + Math.Max(0, now - since - Grow * .55) / Wave * bounds.W)); // A seed goes when a flower comes up in its place.
+        Plant(front, now, 0);
+        var done = 0; // A seed goes when a flower has come up in its place.
+        while (done < planted && whole[done] + Grow * .55 <= now) done++;
+        DrawSeeds(front, done);
         var sunny = new Point(Math.Clamp(front, 26, bounds.Right - 20), SunTop);
         var changed = new List<Flower>();
-        foreach (var one in flowers)
+        for (var i = 0; i < planted * rows; i++)
         {
+            var one = flowers[i];
             if (one.Born > now) continue;
             // The heads follow the sun. It goes slowly, so a flower is painted anew only when it has really turned.
             var turn = Math.Atan2(sunny.X - one.X, one.Y - sunny.Y);
-            if (one.Grown && closed <= 0 && Math.Abs(turn - one.Turn) < .08) continue;
-            (one.Turn, one.Grown) = (turn, now > one.Born + Grow * 1.6);
+            if (one.Grown && closed <= 0 && Math.Abs(turn - one.Way) < .08) continue;
+            (one.Way, one.Grown) = (turn, now > Math.Max(one.Born, one.Turned) + Grow * 1.6);
             changed.Add(one);
         }
         meadow.Paint(changed, sunny, closed, Grow, now);
@@ -124,26 +164,22 @@ internal sealed class Field
     }
 
     /// <summary>Without animation: only the seeds, a ready folder stands as blocks at once.</summary>
-    internal void DrawStill(double share, double done)
+    internal void DrawStill(double share, double end)
     {
-        end = done;
-        DrawSeeds(bounds.X + bounds.W * share, end);
+        var done = 0;
+        while (done < columns && Column(done) <= end) done++;
+        DrawSeeds(bounds.X + bounds.W * share, done);
     }
 
-    private void DrawSeeds(double front, double end)
+    private void DrawSeeds(double front, int done)
     {
-        double Column(int i) => bounds.X + (i + .5) * bounds.W / seeds.Columns;
-        var (done, passed) = (0, 0);
-        for (var i = 0; i < seeds.Columns; i++)
-        {
-            if (Column(i) <= end) done++;
-            if (Column(i) <= front) passed++;
-        }
+        var passed = 0;
+        while (passed < columns && Column(passed) <= front) passed++;
         passed = Math.Max(done, passed);
         if ((done, passed) == (columnsDone, columnsRead)) return;
         (columnsDone, columnsRead) = (done, passed);
         var step = Math.Sqrt(Least);
-        Rows(waiting, passed, seeds.Columns, colours.Pen(colours.Seed, Math.Max(1.5, step * .13)));
+        Rows(waiting, passed, columns, colours.Pen(colours.Seed, Math.Max(1.5, step * .13)));
         Rows(read, done, passed, colours.Pen(colours.First, Math.Max(2, step * .16)));
 
         void Rows(DrawingVisual at, int from, int to, Pen pen)
@@ -153,9 +189,9 @@ internal sealed class Field
             var lines = new StreamGeometry();
             using (var path = lines.Open())
                 for (var i = from; i < to; i++)
-                    for (var row = 0; row < seeds.Rows; row++)
+                    for (var row = 0; row < rows; row++)
                     {
-                        var (x, y) = (Column(i), bounds.Y + (row + .5) * bounds.H / seeds.Rows);
+                        var (x, y) = (Column(i), bounds.Y + (row + .5) * bounds.H / rows);
                         path.BeginFigure(new(x, y - step * .17), false, false);
                         path.LineTo(new(x, y + step * .17), true, false);
                     }

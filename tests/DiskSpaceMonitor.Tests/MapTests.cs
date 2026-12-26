@@ -46,6 +46,9 @@ internal static class MapTests
         var progress = new ScanProgress();
         var scan = WindowsTreeScanner.Scan(root, progress, CancellationToken.None);
         check(progress.Tops.Count == 3 && progress.Finished.Count == 3 && progress.Finished.Sum(one => one.Size) == scan.ScannedBytes, "every top folder is reported when it is read");
+        check(progress.Kinds[(int)FileKind.Data] == scan.ScannedBytes && progress.Kinds.Sum() == scan.ScannedBytes, "the kinds of what is read are told on the way");
+        WindowsTreeScanner.WriteProgress(Path.Combine(folder, "kinds"), progress);
+        check(WindowsTreeScanner.ReadProgress(Path.Combine(folder, "kinds"))!.Kinds.SequenceEqual(progress.Kinds), "and by the helper too");
         check(scan.ReadOrder!.Order().SequenceEqual(new[] { "one", "three", "two" }), "the order of reading is kept");
         var output = Path.Combine(folder, "scan.json");
         var reader = new ScanParts.Reader(output);

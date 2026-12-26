@@ -154,6 +154,8 @@ public sealed class TreeScanStatus
     public DateTimeOffset? FinishedAt { get; set; }
     public long Files { get; set; }
     public long Bytes { get; set; }
+    /// <summary>Bytes of the biggest types of files read so far.</summary>
+    public Dictionary<string, long>? Types { get; set; }
     public string? Error { get; set; }
 }
 

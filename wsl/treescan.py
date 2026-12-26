@@ -110,7 +110,7 @@ def scan(root, progress=None, progress_interval=0.5):
                     node.small += evicted[0]
                     node.small_count += 1
         if progress is not None and time.monotonic() - last_report >= progress_interval:
-            progress(files, total)
+            progress(files, total, extensions)
             last_report = time.monotonic()
     # all_dirs lists parents before children, so reverse order is bottom-up.
     for directory in reversed(all_dirs):

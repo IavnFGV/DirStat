@@ -53,6 +53,8 @@ public abstract class MapSource
     public virtual IReadOnlyList<string> Tops => [];
     /// <summary>Those of them that have been read to the end, in that order.</summary>
     public virtual IReadOnlyList<DiskTreeNode> Finished => [];
+    /// <summary>Bytes of every kind of files read so far, by the number of the kind; empty when that is not known.</summary>
+    public virtual IReadOnlyList<long> Kinds => [];
     /// <summary>Error of the last scan attempt, cleared when a new one starts.</summary>
     public Phrase? LastError { get; protected set; }
     /// <summary>Shown on the empty map instead of the usual hint, or null.</summary>
@@ -108,6 +110,17 @@ public sealed class WslMapSource : MapSource
     public override bool Running => Pending || status?.State == "running";
 
     protected override (long Files, long Bytes, long Used) Counters => Pending || status is null ? default : (status.Files, status.Bytes, usedBytes);
+
+    public override IReadOnlyList<long> Kinds
+    {
+        get
+        {
+            if (Pending || status?.Types is not { } types) return [];
+            var sums = new long[FileKinds.Count];
+            foreach (var (type, bytes) in types) sums[(int)FileKinds.OfType(type)] += bytes;
+            return sums;
+        }
+    }
 
     public void Update(TreeScanStatus? next, double usedGiB = 0)
     {
@@ -168,6 +181,7 @@ public sealed class WindowsMapSource : MapSource
             return parts.Finished;
         }
     }
+    public override IReadOnlyList<long> Kinds => Progress is { } progress ? [.. progress.Kinds] : [];
     private string ProgressPath => CachePath + ".progress";
     private string ErrorPath => CachePath + ".error";
 

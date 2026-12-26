@@ -256,6 +256,7 @@ internal sealed class MapWindow : Window
             var button = new RadioButton { GroupName = "Disks", Content = new StackPanel { Children = { title, stage, marks } }, IsChecked = one == disk };
             button.SetResourceReference(StyleProperty, "DiskChoice");
             button.Checked += (_, _) => Choose(one);
+            button.Click += (_, _) => Whole(one);
             buttons[one] = (button, title, stage, marks);
             disks.Children.Add(button);
         }
@@ -315,7 +316,7 @@ internal sealed class MapWindow : Window
         {
             if (!view.Reading) { (shot, node) = (null, null); turn++; view.Watch(); }
             var finished = disk!.Finished;
-            view.Tell(now!.Share ?? 0, now.UsedBytes, finished);
+            view.Tell(now!.Share ?? 0, now.UsedBytes, finished, disk.Kinds);
             if (listed != finished.Count + disk.Tops.Count * 1000) List();
         }
         Tell(now);
@@ -380,6 +381,12 @@ internal sealed class MapWindow : Window
         Point(null);
         up.IsEnabled = next.Parent != null;
         List();
+    }
+
+    /// <summary>The button of the open disk leads out of any folder back to the whole disk.</summary>
+    internal void Whole(MapSource one)
+    {
+        if (one == disk && !view.Reading && node?.Parent != null && shot?.Tree is { } tree) Open(tree);
     }
 
     private void Up() { if (node?.Parent is { } parent && !view.Reading) Open(parent); }
