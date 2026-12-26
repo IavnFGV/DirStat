@@ -18,11 +18,33 @@ internal static class CoreTests
             Config(Folder("config"));
             History(Folder("history"));
             Policy();
+            Stages(folder: Folder("stages"));
             await Manager(Folder("agent"));
             await Map(Folder("map"));
             Monitor(Folder("monitor"));
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void Stages(string folder)
+    {
+        const long gib = 1L << 30;
+        var half = new ScanReading(ScanStage.Reading, 10, 5 * gib, 10 * gib);
+        Check(half.Share == 0.5 && half.Text == "читаю, 50 %, 10 файлов", "scan stage shows the read share");
+        Check(new ScanReading(ScanStage.Reading, 10, 12 * gib, 10 * gib).Text.StartsWith("читаю, 99 %"), "a running scan never says 100 %");
+        Check(new ScanReading(ScanStage.Reading, 10, gib) is { Share: null } unknown && unknown.Text.Contains("файлов"), "unknown used space shows the file count");
+        Check(new ScanReading(ScanStage.Reading).Text == "начинаю", "a scan without counters is starting");
+
+        var data = Directory.CreateDirectory(Path.Combine(folder, "data")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(folder, "disk")).FullName;
+        File.WriteAllBytes(Path.Combine(target, "a.bin"), new byte[5000]);
+        var log = new AppLogger(Path.Combine(folder, "stage.log"));
+        var source = new WindowsMapSource(target, data, log);
+        Check(source.Reading.Stage == ScanStage.NotRead, "stage before the first scan");
+        source.StartScan(tryAdmin: false);
+        var seen = source.Reading.Stage;
+        Check(seen is ScanStage.Reading or ScanStage.Read, "stage of a started scan");
+        Check(SpinWait.SpinUntil(() => source.Reading.Stage == ScanStage.Read, 10_000) && source.Reading.ReadAt is not null, "stage after the scan");
     }
 
     private static void Migration(Func<string, string> folder)
