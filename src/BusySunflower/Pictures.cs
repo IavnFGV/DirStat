@@ -107,6 +107,14 @@ internal static class Pictures
         await Everywhere(() => Sections("narrow")); // Also with a new version.
         await Loads();
         Installs();
+        settings.Section = SettingsWindow.Update;
+        await Everywhere(async () =>
+        {
+            var common = typeof(BusyGarden.Support.UpdateInstall).Assembly; // This phrase is not among those of the windows.
+            using var texts = common.GetManifestResourceStream(common.GetManifestResourceNames().First(one => one.EndsWith(Speech.Russian ? "ru.json" : "en.json")))!;
+            settings.Failed(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(texts)!["garden.install.not-finished"]);
+            await Shoot(settings, "update-failed");
+        });
         await Film();
         return;
 
