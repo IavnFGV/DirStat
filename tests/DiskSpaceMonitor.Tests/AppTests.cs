@@ -1,0 +1,177 @@
+using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using BusyGarden.Wpf;
+using BusySunflower;
+using DiskSpaceMonitor;
+
+/// <summary>The words and the windows, with made-up disks and outside the screen. Nothing of the user is touched.</summary>
+internal static class AppTests
+{
+    private static Action<bool, string> Check = null!;
+
+    public static void Run(Action<bool, string> check)
+    {
+        Check = check;
+        Words();
+        Files();
+        Exception? problem = null;
+        var folder = Path.Combine(Path.GetTempPath(), "busy-sunflower-tests-" + Guid.NewGuid().ToString("N"));
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+                if (Pictures.Make(folder, Windows, all: false) != 0) problem = Pictures.Problem;
+            }
+            catch (Exception error) { problem = error; }
+        });
+        thread.IsBackground = true; // A window that hangs must not hold the whole check.
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!thread.Join(TimeSpan.FromMinutes(2))) throw new TimeoutException("the windows do not end");
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        if (problem != null) ExceptionDispatchInfo.Throw(problem);
+    }
+
+    private static Dictionary<string, string> Texts(string language)
+    {
+        using var stream = typeof(App).Assembly.GetManifestResourceStream($"texts/{language}.json")!;
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
+    }
+
+    private static void Words()
+    {
+        var (russian, english) = (Texts("ru"), Texts("en"));
+        Check(russian.Keys.Order().SequenceEqual(english.Keys.Order()) && russian.Concat(english).All(one => one.Value.Trim() != ""), "both languages have every text");
+        static string Places(string text) => string.Join(' ', Regex.Matches(text, @"\{\d\}").Select(one => one.Value).Distinct().Order());
+        Check(russian.All(one => Places(one.Value) == Places(english[one.Key])), "both languages have the same places for values");
+        Check(!english.Values.Any(text => text.Any(letter => letter is >= 'Ѐ' and <= 'ӿ')), "no Russian in the English texts");
+    }
+
+    private static void Files()
+    {
+        var was = AppFolder.Path;
+        AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-sunflower-files-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Check(!AppSettings.Exist && AppSettings.Load().Animation, "first start: usual settings");
+            new AppSettings { Animation = false, Hints = false, Disk = "D:", MapPlace = [1, 2, 3, 4] }.Save();
+            Check(AppSettings.Load() is { Animation: false, Hints: false, Disk: "D:", MapPlace: [1, 2, 3, 4] }, "settings are kept");
+            File.WriteAllText(AppFolder.Of("settings.json"), "{ broken");
+            Check(AppSettings.Load().Animation && File.Exists(AppFolder.Of("settings.broken.json")), "a broken file of settings is put aside");
+        }
+        finally
+        {
+            Directory.Delete(AppFolder.Path, true);
+            AppFolder.Path = was;
+        }
+        var name = @"Local\BusySunflower.Tests." + Guid.NewGuid().ToString("N");
+        using var held = new Mutex(true, name);
+        var runs = false;
+        var other = new Thread(() => { using var copy = new OldCopy(name); runs = copy.Runs; });
+        other.Start();
+        other.Join();
+        Check(runs, "the earlier program near the clock is seen");
+        held.ReleaseMutex();
+        using var alone = new OldCopy(name);
+        Check(!alone.Runs, "it has gone");
+    }
+
+    private static IEnumerable<T> Inside<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var one = VisualTreeHelper.GetChild(root, i);
+            if (one is T found) yield return found;
+            foreach (var deeper in Inside<T>(one)) yield return deeper;
+        }
+    }
+
+    private static bool Says(DependencyObject root, string words) => Inside<TextBlock>(root).Any(block => block.IsVisible && block.Text.Contains(words));
+
+    private static async Task Windows(App app, MapWindow map, SettingsWindow settings)
+    {
+        Speech.Choose(LanguageChoice.Russian);
+        var disks = app.Disks.Cast<DemoDisk>().ToArray();
+        map.Choose(disks[0]);
+        await Pictures.Settle();
+        Check(map.Node?.Parent == null && map.Node!.Children.Count > 3 && Says(map, "Пользователи"), "the map of a disk is shown");
+        map.Open(map.Node.Children[0]);
+        await Pictures.Settle();
+        Check(map.Node.Parent != null && Says(map, "Видео"), "a folder opens");
+
+        // The requirement: how far every disk has got is seen for all of them, without animation and with it.
+        (disks[0].Held, disks[1].Held, disks[2].Held) = (.5, .25, .125);
+        foreach (var motion in new[] { false, true })
+        {
+            Animations.User = motion;
+            map.Choose(disks[0]);
+            await Pictures.Settle();
+            Check(new[] { "50 %", "25 %", "12 %" }.All(part => Says(map, part)) && Says(map, "тыс. файлов"), $"the stage of every disk is seen, animation: {motion}");
+            Check(Inside<Marks>(map).Select(marks => marks.Share).SequenceEqual([.5, .25, .125], new Close()), $"and by the marks, animation: {motion}");
+            var before = map.View.Frames;
+            await Task.Delay(700);
+            // The build server has the animation of Windows turned off, and that is obeyed too.
+            Check(Animations.Allowed ? map.View.Frames > before + 5 : map.View.Frames == before, $"frames only with animation: {motion}");
+        }
+        foreach (var disk in disks) disk.Held = null;
+        map.View.Finish(disks[0].Load().Tree!, disks[0].Load().ReadOrder);
+        for (var i = 0; i < 100 && map.View.Moving(Animations.Now); i++) await Task.Delay(100);
+        await Pictures.Settle(); // The last frame may still be on its way.
+        var rest = map.View.Frames;
+        await Task.Delay(400);
+        Check(map.View.Frames == rest, "after the end nothing is drawn");
+        Animations.User = false;
+
+        (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
+        await Pictures.Settle();
+        Check(map.View.ActualHeight > 110, "the map has its place in the smallest window");
+
+        foreach (var free in new[] { 120d, 20, 12, 6 })
+        {
+            app.Pretend(free);
+            Check(app.State.Level == Metrics.Level(free, app.Config) && Phrases.State(app.State, app.Config).Contains(free.ToString()), $"words about {free} GB");
+        }
+        Check(Mood.Of(120, app.Config) == 0 && Mood.Of(5, app.Config) == 1 && Mood.Of(20, app.Config) is > 0 and < 1, "the less is free, the lower the head");
+
+        settings.Section = 1;
+        await Pictures.Settle();
+        var boxes = Inside<TextBox>(settings).Where(box => box.IsVisible).ToArray();
+        Check(boxes.Select(box => box.Text).SequenceEqual(["30", "15", "8"]), "limits are shown");
+        void Leave(TextBox box) => box.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, 0, box, boxes[0]) { RoutedEvent = UIElement.LostKeyboardFocusEvent });
+        boxes[1].Text = "40";
+        Leave(boxes[1]);
+        Check(app.Config.CriticalFreeGiB == 15 && Says(settings, "меньше предыдущего"), "wrong limits are not taken");
+        boxes[1].Text = "12,5";
+        Leave(boxes[1]);
+        Check(app.Config.CriticalFreeGiB == 12.5 && !Says(settings, "меньше предыдущего"), "a limit is changed");
+        app.Settings.Hints = false;
+        app.Reset();
+        Check(app.Config.CriticalFreeGiB == 15 && app.Settings.Hints, "everything comes back");
+
+        // No key of a dictionary instead of words.
+        foreach (var language in new[] { LanguageChoice.Russian, LanguageChoice.English })
+        {
+            Speech.Choose(language);
+            var keys = Texts("ru").Keys.Where(key => key.Contains('.')).ToHashSet();
+            for (settings.Section = 0; ; settings.Section++)
+            {
+                await Pictures.Settle();
+                Check(!Inside<TextBlock>(settings).Concat(Inside<TextBlock>(map)).Any(block => keys.Any(key => block.Text.Contains(key))), $"words, not keys, section {settings.Section}, {language}");
+                if (settings.Section == settings.Count - 1) break;
+            }
+        }
+        app.End();
+    }
+
+    private sealed class Close : IEqualityComparer<double?>
+    {
+        public bool Equals(double? a, double? b) => Math.Abs((a ?? -1) - (b ?? -1)) < .02;
+        public int GetHashCode(double? one) => 0;
+    }
+}

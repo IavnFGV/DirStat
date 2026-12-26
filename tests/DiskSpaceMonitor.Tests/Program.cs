@@ -1,7 +1,8 @@
+using System.IO;
 using DiskSpaceMonitor;
-using System.Drawing;
 using System.Text;
 
+System.Globalization.CultureInfo.CurrentUICulture = new("ru");
 var count = 0;
 void Check(bool condition, string name)
 {
@@ -35,21 +36,21 @@ Check(WslDiscovery.Choose(new[] { "docker-desktop", "Ubuntu" }) == "Ubuntu", "WS
 Check(WslDiscovery.NormalizeWindowsPath(@"D:\projects\DirStat\wsl\agent.py") == "D:/projects/DirStat/wsl/agent.py", "WSL path argument");
 // Treemap layout: areas proportional, inside bounds, no overlaps (classic 6x4 example).
 var sizes = new double[] { 6, 6, 4, 3, 2, 2, 1 };
-var bounds = new RectangleF(0, 0, 6, 4);
-var rects = TreemapLayout.Squarify(sizes, bounds);
-Check(rects.Select((r, i) => Math.Abs(r.Width * r.Height - sizes[i])).All(d => d < 0.001), "treemap areas proportional");
-Check(rects.All(r => r.Left >= -0.001 && r.Top >= -0.001 && r.Right <= 6.001 && r.Bottom <= 4.001), "treemap inside bounds");
+var bounds = new Box(0, 0, 6, 4);
+var rects = MapLayout.Squarify(sizes, bounds);
+Check(rects.Select((r, i) => Math.Abs(r.W * r.H - sizes[i])).All(d => d < 0.001), "treemap areas proportional");
+Check(rects.All(r => r.X >= -0.001 && r.Y >= -0.001 && r.Right <= 6.001 && r.Bottom <= 4.001), "treemap inside bounds");
 var overlaps = false;
 for (var i = 0; i < rects.Length; i++)
     for (var j = i + 1; j < rects.Length; j++)
     {
         var a = rects[i]; var b = rects[j];
-        if (Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left) > 0.001 && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top) > 0.001) overlaps = true;
+        if (Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X) > 0.001 && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y) > 0.001) overlaps = true;
     }
 Check(!overlaps, "treemap rectangles do not overlap");
-Check(rects.Max(r => Math.Max(r.Width / r.Height, r.Height / r.Width)) < 3, "treemap aspect ratios stay squarish");
-var unordered = TreemapLayout.Squarify(new double[] { 1, 0, 3 }, new RectangleF(0, 0, 4, 1));
-Check(Math.Abs(unordered[0].Width * unordered[0].Height - 1) < 0.001 && unordered[1].IsEmpty && Math.Abs(unordered[2].Width - 3) < 0.001, "treemap keeps input order and skips zero sizes");
+Check(rects.Max(r => Math.Max(r.W / r.H, r.H / r.W)) < 3, "treemap aspect ratios stay squarish");
+var unordered = MapLayout.Squarify(new double[] { 1, 0, 3 }, new Box(0, 0, 4, 1));
+Check(Math.Abs(unordered[0].W * unordered[0].H - 1) < 0.001 && unordered[1].Area == 0 && Math.Abs(unordered[2].W - 3) < 0.001, "treemap keeps input order and skips zero sizes");
 
 // Disk tree: parents linked, paths built, deep nesting accepted.
 var deep = new StringBuilder();
@@ -63,10 +64,10 @@ Check(leaf.Name == "leaf.bin" && leaf.Extension == ".bin", "tree dominant leaf")
 Check(leaf.FullPath.StartsWith("/d0/d1/d2/") && leaf.FullPath.EndsWith("/d299/leaf.bin"), "tree full path");
 Check(tree.Tree.FullPath == "/" && leaf.PathFromRoot().Count() == 302, "tree root path and depth");
 var small = DiskTreeSnapshot.Parse("""{"schemaVersion":1,"tree":{"n":"/","s":5,"k":"d","c":[{"n":"","s":5,"k":"o","fc":7}]}}""");
-Check(small.Tree!.Children[0].DisplayName.Contains('7') && small.Tree.Children[0].FullPath.StartsWith("/<мелкие"), "folded node naming");
+Check(small.Tree!.Children[0].DisplayName == "node.small 7" && small.Tree.Children[0].FullPath == "/", "folded node naming");
 try { DiskTreeSnapshot.Parse("""{"schemaVersion":2,"tree":{"n":"/"}}"""); throw new Exception("tree schema validation failed"); }
 catch (InvalidDataException) { Check(true, "tree schema validation"); }
-Check(Units.Bytes(1536) == "2 KiB" && Units.Bytes(3L << 30) == $"{3.0:F2} GiB", "byte formatting");
+Check(Units.Bytes(1536) == "unit.kb 1,5" && Units.Bytes(3L << 30) == "unit.gb 3", "byte formatting");
 // File types: same rules as wsl/treescan.py.
 Check(FileTypes.Extension("movie.MP4") == ".mp4" && FileTypes.Extension("libssl.so.3") == ".so" && FileTypes.Extension("libfoo.so.1.2.3") == ".so", "file type versions and case");
 Check(FileTypes.Extension("README") == FileTypes.NoExtension && FileTypes.Extension(".bashrc") == FileTypes.NoExtension && FileTypes.Extension("name.") == FileTypes.NoExtension, "file type without extension");
@@ -149,6 +150,7 @@ try
 }
 finally { Directory.Delete(tempDirectory); }
 await CoreTests.RunAsync(Check);
+AppTests.Run(Check);
 Console.WriteLine($"{count} tests passed");
 
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]

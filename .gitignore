@@ -14,3 +14,8 @@ windows-tree-*.json*
 *.tmp
 monitor.log*
 wsl-agent.log*
+dist/
+runtime/
+settings.json
+events.jsonl
+report-hub.json

@@ -9,14 +9,14 @@ public sealed record MonitorState
 {
     public IReadOnlyList<DiskReading> Drives { get; init; } = Array.Empty<DiskReading>();
     public WslSnapshot? Wsl { get; init; }
-    public string WslStatus { get; init; } = "запуск";
+    public Phrase WslStatus { get; init; } = new("wsl.starting");
     public Trend WslTrend { get; init; } = new(0, 0, null);
     public VhdxInfo? Vhdx { get; init; }
     /// <summary>The smallest free space of all disks, or null without data.</summary>
     public double? MinFreeGiB { get; init; }
     public DangerLevel Level { get; init; }
     /// <summary>Messages to show now; repeated ones are already held back.</summary>
-    public IReadOnlyList<string> Alerts { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<Phrase> Alerts { get; init; } = Array.Empty<Phrase>();
     /// <summary>The poll failed; the rest is from the last good one.</summary>
     public string? Error { get; init; }
 }
@@ -24,7 +24,7 @@ public sealed record MonitorState
 /// <summary>Polls the disks and the WSL agent, keeps the history and decides what is worth an alert.</summary>
 public sealed class SpaceMonitor
 {
-    private const string WslName = "WSL /";
+    public const string WslName = "WSL /";
     private static readonly TimeSpan AnalysisInterval = TimeSpan.FromMinutes(10);
     private readonly MonitorConfig config;
     private readonly HistoryStore history;
@@ -59,7 +59,7 @@ public sealed class SpaceMonitor
         }
         catch (Exception ex)
         {
-            State = State with { Error = ex.Message, Alerts = Array.Empty<string>() };
+            State = State with { Error = ex.Message, Alerts = Array.Empty<Phrase>() };
             if (lastPollError != ex.Message) { logger.Error("Refresh failed", ex); lastPollError = ex.Message; }
         }
         LogPerformance(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -84,7 +84,7 @@ public sealed class SpaceMonitor
     private MonitorState Read(DateTimeOffset now)
     {
         if (agent is not null) InBackground(agent.KeepRunningAsync());
-        var alerts = new List<string>();
+        var alerts = new List<Phrase>();
         var used = new Dictionary<string, double>();
         var drives = config.Drives.Select(name => ReadDrive(name, now, used, alerts)).ToList();
         var wsl = agent?.Read();
@@ -113,7 +113,7 @@ public sealed class SpaceMonitor
         };
     }
 
-    private DiskReading ReadDrive(string name, DateTimeOffset now, Dictionary<string, double> usedByName, List<string> alerts)
+    private DiskReading ReadDrive(string name, DateTimeOffset now, Dictionary<string, double> usedByName, List<Phrase> alerts)
     {
         try
         {
@@ -157,25 +157,25 @@ public sealed class SpaceMonitor
         }
     }
 
-    private string WslStatus(WslSnapshot? wsl, bool fresh) =>
-        agent is null ? "отключен" :
+    private Phrase WslStatus(WslSnapshot? wsl, bool fresh) =>
+        agent is null ? new("wsl.off") :
         agent.State is AgentState.Sleeping or AgentState.Left ? agent.Status :
         // Fresh metrics win over the launcher's last message: data is what matters.
-        fresh ? "работает" :
-        wsl is not null && agent.State == AgentState.Running ? "устаревшие метрики" : agent.Status;
+        fresh ? new("wsl.works") :
+        wsl is not null && agent.State == AgentState.Running ? new("wsl.stale") : agent.Status;
 
-    private void Alert(string name, DangerLevel level, Trend trend, double free, DateTimeOffset now, List<string> alerts)
+    private void Alert(string name, DangerLevel level, Trend trend, double free, DateTimeOffset now, List<Phrase> alerts)
     {
-        if (level >= DangerLevel.Warning) Notify(name + level, $"{name}: свободно {free:F1} GiB ({level})", now, alerts);
-        if (trend.GrowthGiBPerMinute >= config.RapidGrowthGiBPerMinute) Notify(name + "rapid", $"Быстрый рост: {name}, {trend.GrowthGiBPerMinute:F2} GiB/мин", now, alerts);
+        if (level >= DangerLevel.Warning) Notify(name + level, new("alert.free", name.TrimEnd('\\', ':'), Units.GiB(free)), now, alerts);
+        if (trend.GrowthGiBPerMinute >= config.RapidGrowthGiBPerMinute) Notify(name + "rapid", new("alert.fast", name.TrimEnd('\\', ':'), Units.GiB(trend.GrowthGiBPerMinute)), now, alerts);
     }
 
-    private void Notify(string key, string message, DateTimeOffset now, List<string> alerts)
+    private void Notify(string key, Phrase message, DateTimeOffset now, List<Phrase> alerts)
     {
         if (alertTimes.TryGetValue(key, out var last) && now >= last && now - last < TimeSpan.FromMinutes(config.AlertCooldownMinutes)) return;
         alertTimes[key] = now;
         alerts.Add(message);
-        logger.Info("Alert: " + message);
+        logger.Info("Alert: " + key);
     }
 
     // Not awaited: WSL start can take tens of seconds, and Windows drives must keep being monitored meanwhile.

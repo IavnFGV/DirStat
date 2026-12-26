@@ -1,0 +1,397 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using BusyGarden.Motion.Data;
+using BusyGarden.Wpf;
+using DiskSpaceMonitor;
+
+namespace BusySunflower;
+
+/// <summary>The sunflower near the clock, its menu, the map and the settings, and what watches the disks for them.</summary>
+internal sealed class App(Services services, bool demo, bool updated) : Application
+{
+    private static readonly TimeSpan PollTime = TimeSpan.FromSeconds(5), ReadingTime = TimeSpan.FromSeconds(.5);
+    private readonly DispatcherTimer poll = new(DispatcherPriority.Background) { Interval = PollTime }, watch = new(DispatcherPriority.Background) { Interval = ReadingTime };
+    private readonly Dictionary<MapSource, (long Since, bool Admin)> reading = [];
+    private readonly HashSet<MapSource> admin = [];
+    private AppLogger logger = null!;
+    private SpaceMonitor? monitor;
+    private WslAgentManager? agent;
+    private WslMapSource? wslDisk;
+    private OldCopy? old;
+    private TrayIcon? tray;
+    private TrayMenu? menu;
+    private TrayHint? hint;
+    private MapWindow? map;
+    private SettingsWindow? settings;
+    private AgentState? agentWas;
+    private bool closing, pretended;
+
+    internal AppSettings Settings { get; private set; } = new();
+    internal MonitorConfig Config { get; private set; } = new();
+    internal Services Services => services;
+    internal Theme Theme { get; private set; } = null!;
+    internal bool Demo => demo;
+
+    /// <summary>What is known about the disks now.</summary>
+    internal MonitorState State { get; private set; } = new();
+
+    /// <summary>Every disk that can be read, whichever one is open.</summary>
+    internal IReadOnlyList<MapSource> Disks { get; private set; } = [];
+
+    /// <summary>Only pictures are needed: no icon near the clock and nothing is watched.</summary>
+    internal bool Still { get; init; }
+
+    /// <summary>The state of the disks has been asked again.</summary>
+    internal event Action? Polled;
+    /// <summary>A disk is being read, twice a second.</summary>
+    internal event Action? Read;
+    /// <summary>A disk has been read, or it could not be.</summary>
+    internal event Action<MapSource>? Ended;
+
+    private static string ConfigFile => AppFolder.Of("config.json");
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (Still) return;
+        var first = !AppSettings.Exist;
+        DataLocation? location = null;
+        if (!demo)
+        {
+            location = DataMigration.Run(AppFolder.Path, DataMigration.StartupDirectory()); // Beside the old program its data may lie.
+            AppFolder.Path = location.Directory;
+            if (File.Exists(Path.Combine(services.App.InstallRoot!, "unins000.exe"))) StartupRegistration.TakeOver(); // Only an installed one, not a trial from a folder.
+        }
+        Settings = AppSettings.Load();
+        if (!AppSettings.Exist) Settings.Save(); // Also when a broken file was put aside.
+        Prepare();
+        Animations.User = Settings.Animation;
+        DispatcherUnhandledException += (_, error) =>
+        {
+            services.Log(BusyGarden.Support.Crash.Operation, error.Exception);
+            error.Handled = tray != null; // Once it lives near the clock, one failed action does not end it.
+        };
+        if (location?.Error is { } moving) logger.Error("Data migration failed", moving);
+
+        tray = new TrayIcon(Mood.Clock(new(), false), Phrases.Name);
+        tray.MenuAsked += () => { hint?.Leave(); menu!.Toggle(tray.Bounds()); };
+        tray.OpenAsked += () => { menu!.Dismiss(); ShowMap(); };
+        services.Checked += Fill;
+        Tell();
+        Speech.Changed += Tell;
+
+        Phrase? problem = null;
+        if (demo) Pretend();
+        else
+        {
+            Config = MonitorConfig.Load(ConfigFile, out problem);
+            Watch();
+            poll.Tick += (_, _) => Poll();
+            poll.Start();
+            Poll();
+        }
+        watch.Tick += (_, _) => Look();
+
+        old = demo ? null : new OldCopy();
+        if (services.Install.TakeResult(updated) is var (version, failed))
+            Say(failed == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"), failed ?? Speech.Text("hint.updated-more", version.Product, version.Build));
+        else if (old?.Runs == true) Say(Speech.Text("hint.old"), Speech.Text("hint.old-more"));
+        else if (problem != null) Say(Speech.Text("hint.config"), problem.ToString());
+        else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"));
+        if (demo) ShowMap();
+        services.Start();
+    }
+
+    private void Prepare()
+    {
+        Speech.Load(typeof(App).Assembly);
+        Phrase.Say = Speech.Text;
+        Speech.Choose(AppSettings.Choice<LanguageChoice>(Settings.Language));
+        using (var icons = new StreamReader(typeof(App).Assembly.GetManifestResourceStream("icons.json")!)) Icons.Register(icons.ReadToEnd());
+        var pair = Colors.Current.Pairs.Any(pair => pair.Id == Settings.Pair) ? Settings.Pair : null;
+        Theme = Theme.Attach(this, "sunflower", pair, AppSettings.Choice<ThemeChoice>(Settings.Theme));
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/BusySunflower;component/Themes/Map.xaml") });
+        services.Daily = () => Settings.CheckUpdates;
+        logger = new AppLogger(AppFolder.Of("monitor.log"));
+    }
+
+    // ---------------------------------------------------------------- the disks
+    private void Watch()
+    {
+        agent?.Dispose();
+        agent = Config.WslEnabled ? new(Config.WslDistribution, Path.Combine(AppContext.BaseDirectory, "wsl", "agent.py"), AppFolder.Path, Config.WslAgentIntervalSeconds, logger) : null;
+        monitor = new(Config, new HistoryStore(AppFolder.Of("history.csv"), Config.HistoryRetentionDays, logger), agent, logger);
+        wslDisk = agent == null ? null : new WslMapSource(agent, logger);
+        var disks = Disks.OfType<WindowsMapSource>().Cast<MapSource>().ToList(); // One of them may be being read.
+        if (disks.Count == 0)
+            disks.AddRange(DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Fixed && drive.IsReady).Select(drive => new WindowsMapSource(drive.Name, AppFolder.Path, logger)));
+        if (wslDisk != null) disks.Add(wslDisk);
+        foreach (var gone in reading.Keys.Except(disks).ToArray()) reading.Remove(gone);
+        Disks = disks;
+        map?.ShowDisks();
+    }
+
+    private void Poll()
+    {
+        if (closing || monitor == null) return;
+        State = monitor.Poll(DateTimeOffset.UtcNow);
+        wslDisk?.Update(State.Wsl?.TreeScan, State.Wsl?.UsedGiB ?? 0);
+        if (agent != null && agent.State != agentWas && agent.State != AgentState.Starting)
+        {
+            agentWas = agent.State;
+            services.Log("wsl_agent", agent.State == AgentState.Unavailable ? "Unavailable" : null, ("state", agent.State.ToString()));
+        }
+        if (State.Alerts.Count > 0 && Settings.Hints) Say(State.Alerts[0].ToString(), string.Join("\n", State.Alerts.Skip(1).Select(alert => alert.ToString()).Append(Speech.Text("hint.look"))));
+        Show();
+        Polled?.Invoke();
+    }
+
+    /// <summary>Asks at once, by the menu.</summary>
+    internal void PollNow()
+    {
+        Poll();
+        Say(Phrases.State(State, Config), Mood.Worst(State) is { } disk ? Speech.Text("disks.free-of", Units.GiB(disk.FreeGiB), Units.GiB(disk.TotalGiB)) : Speech.Text("state.unknown-more"));
+    }
+
+    private void Show()
+    {
+        tray?.Update(Phrases.Tip(State, Config), Mood.Clock(Mood.Pose(State, Config), State.Level == DangerLevel.Emergency));
+        menu?.SetState(Phrases.State(State, Config));
+    }
+
+    /// <summary>Reads a disk. The rights of the administrator are asked for only when the user has chosen them for this disk.</summary>
+    internal void Check(MapSource disk, bool withRights = false)
+    {
+        if (withRights) admin.Add(disk);
+        if (disk.Running || reading.ContainsKey(disk)) return;
+        reading[disk] = (Stopwatch.GetTimestamp(), admin.Contains(disk));
+        try { disk.StartScan(admin.Contains(disk)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            reading.Remove(disk);
+            services.Log("disk_read", error);
+            Say(Speech.Text("map.failed"), Speech.Text("map.failed-more"));
+            return;
+        }
+        watch.Start();
+        Read?.Invoke();
+    }
+
+    private void Look()
+    {
+        if (closing) return;
+        if (wslDisk != null && agent != null && reading.ContainsKey(wslDisk)) wslDisk.Update(agent.Read()?.TreeScan, State.Wsl?.UsedGiB ?? 0);
+        foreach (var disk in reading.Keys.Where(disk => !disk.Running).ToArray())
+        {
+            var (since, rights) = reading[disk];
+            reading.Remove(disk);
+            services.Log("disk_read", disk.LastError == null ? null : "NotRead", ("seconds", Math.Round(Stopwatch.GetElapsedTime(since).TotalSeconds, 1)), ("admin", rights), ("wsl", disk is WslMapSource));
+            Ended?.Invoke(disk);
+        }
+        if (reading.Count == 0) watch.Stop();
+        Read?.Invoke();
+    }
+
+    internal bool HasWsl => agent != null || demo || Still;
+    internal bool CanAnalyze => monitor?.CanAnalyze(DateTimeOffset.UtcNow) == true;
+
+    internal void Analyze()
+    {
+        monitor?.AnalyzeDirectories(DateTimeOffset.UtcNow);
+        Poll();
+    }
+
+    internal async void RestartAgent()
+    {
+        if (agent == null) return;
+        await agent.RestartAsync();
+        Poll();
+    }
+
+    /// <summary>The limits or WSL have been chosen anew.</summary>
+    /// <returns>False when the disk did not take it.</returns>
+    internal bool KeepConfig(bool wsl = false)
+    {
+        var saved = demo || Still || Config.Save(ConfigFile);
+        if (wsl && !demo && !Still) Watch();
+        if (demo || Still) Show();
+        else Poll();
+        return saved;
+    }
+
+    /// <summary>A file that is the disk of WSL.</summary>
+    internal bool IsWsl(DiskTreeNode node) => node.Kind == "f" && node.Name.EndsWith(".vhdx", StringComparison.OrdinalIgnoreCase) && Disks.Any(disk => disk.ShortName == "WSL")
+        && (demo || Still || string.Equals(node.FullPath, State.Vhdx?.Path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>For a look at the program and for pictures: made-up disks.</summary>
+    internal void Pretend(double free = 120)
+    {
+        if (Theme == null)
+        {
+            Prepare();
+            services.Checked += Fill;
+            Tell();
+            Speech.Changed += Tell;
+        }
+        if (Disks.Count == 0) Disks = DemoDisk.All();
+        var now = DateTimeOffset.Now;
+        DiskReading Made(string name, double total, double left, Trend trend) => new(name, total, total - left, left, (total - left) / total * 100, trend, Metrics.Level(left, Config));
+        var c = Made("C:\\", 256, free, free < 30 ? new(.6, .12, TimeSpan.FromMinutes(free / .12)) : new(0, 0, null));
+        State = new()
+        {
+            Drives = [c, Made("D:\\", 512, 171, new(0, 0, null))], MinFreeGiB = free, Level = c.Level, WslStatus = new("wsl.works"),
+            Vhdx = new("D:\\wsl\\ext4.vhdx", 88.4, 75.6, 171), WslTrend = new(0, 0, null),
+            Wsl = new()
+            {
+                SchemaVersion = 1, Timestamp = now, TotalGiB = 251, UsedGiB = 75.6, AvailableGiB = 162.6, FreeGiB = 175.4, ReservedGiB = 12.8, UsedPercent = 31.7, TotalWriteBytesPerSecond = 3_400_000,
+                Processes = [new() { Pid = 1204, Command = "python3", WriteBytesPerSecond = 2_900_000 }, new() { Pid = 988, Command = "node", WriteBytesPerSecond = 500_000 }],
+                Directories = [new() { Path = "/home", SizeGiB = 46.1 }, new() { Path = "/usr", SizeGiB = 8.3 }, new() { Path = "/var", SizeGiB = 4.1 }], DirectoryAnalysisTimestamp = now.AddMinutes(-12),
+            },
+        };
+        Show();
+        Polled?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- choices
+    /// <summary>The start together with Windows. A trial copy does not touch it.</summary>
+    internal bool WithWindows
+    {
+        get => demo || Still ? pretended : StartupRegistration.IsEnabled();
+        set
+        {
+            if (demo || Still) pretended = value;
+            else StartupRegistration.SetEnabled(value);
+        }
+    }
+
+    internal bool OldRuns => old?.Runs == true;
+
+    /// <summary>All settings as at the first start. The history of the disks and the maps stay.</summary>
+    /// <returns>False when the disk did not take them.</returns>
+    internal bool Reset()
+    {
+        Settings = new();
+        var watched = Config.WslEnabled;
+        Config.ResetChoices();
+        var saved = Settings.Save() & KeepConfig(wsl: watched != Config.WslEnabled);
+        if (WithWindows) WithWindows = false;
+        Animations.User = Settings.Animation;
+        Theme.Choose(ThemeChoice.System);
+        Theme.ChoosePair(Theme.Flower.Pair ?? Theme.Flower.Id);
+        Speech.Choose(LanguageChoice.System); // The last: the windows read everything again after it.
+        return saved;
+    }
+
+    /// <summary>The cross only hides the windows, so here everything is closed for good.</summary>
+    internal void End()
+    {
+        closing = true;
+        map?.CloseForGood();
+        settings?.CloseForGood();
+        menu?.CloseForGood();
+        hint?.Close();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        closing = true;
+        poll.Stop();
+        watch.Stop();
+        settings?.Stop();
+        tray?.Dispose();
+        agent?.Dispose();
+        old?.Dispose();
+        base.OnExit(e);
+    }
+
+    // ---------------------------------------------------------------- near the clock
+    private void Say(string words, string more) => hint!.Say(words, more, tray!.Bounds(), longer: true);
+
+    /// <summary>The menu and the hint have their language from the beginning, so another one brings new ones.</summary>
+    private void Tell()
+    {
+        if (closing) return;
+        menu?.CloseForGood();
+        hint?.Close();
+        menu = new TrayMenu(Phrases.Name) { Unwatched = Still, Sign = new FlowerSign { Width = 30, Height = 30, BloomOnHover = true } };
+        hint = new TrayHint(Phrases.Name) { Sign = new FlowerSign() };
+        hint.Clicked += ShowMap;
+        Show();
+        Fill();
+    }
+
+    internal TrayMenu? Menu => menu;
+    internal TrayHint? Hint => hint;
+
+    private void Fill()
+    {
+        if (closing || menu == null) return;
+        var fresh = services.HasUpdate ? Speech.Text("menu.new-version") : null;
+        menu.Items =
+        [
+            new(Speech.Text("menu.map"), ShowMap) { Icon = "map" },
+            new(Speech.Text("menu.check"), PollNow) { Icon = "look" },
+            new(Speech.Text("menu.update"), () => ShowSettings(null, SettingsWindow.Update)) { Icon = "update", Dot = fresh },
+            new(Speech.Text("menu.settings"), () => ShowSettings(null)) { Icon = "settings" },
+            new(Speech.Text("menu.exit"), End) { Icon = "power", Separated = true },
+        ];
+    }
+
+    internal void ShowMap()
+    {
+        if (tray == null || closing) return; // A second copy may ask before this one is ready.
+        hint?.Leave();
+        map ??= MakeMap();
+        if (map.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(map); // Also over the whole screen, if it was.
+        map.Open();
+    }
+
+    /// <param name="from">The button that asks; null is the menu near the clock.</param>
+    internal void ShowSettings(FrameworkElement? from, int? section = null)
+    {
+        if (closing) return;
+        hint?.Leave();
+        settings ??= MakeSettings();
+        if (section is { } chosen) settings.Section = chosen;
+        if (settings.WindowState == WindowState.Minimized) settings.WindowState = WindowState.Normal;
+        if (settings.IsVisible)
+        {
+            settings.Activate();
+            return;
+        }
+        if (from != null) settings.OpenFrom(from);
+        else settings.OpenFrom(NearClock);
+    }
+
+    /// <summary>Where the windows fly from and back to.</summary>
+    internal Rect? NearClock() => tray?.Bounds() is { } at ? new Rect(at.X, at.Y, at.Width, at.Height) : null;
+
+    /// <summary>For pictures: outside the screen.</summary>
+    internal (MapWindow Map, SettingsWindow Settings) Aside(int left)
+    {
+        (map, settings) = (MakeMap(), MakeSettings());
+        settings.AppearOnShow = false;
+        foreach (var each in new Window[] { map, settings })
+        {
+            (each.WindowStartupLocation, each.Left, each.Top) = (WindowStartupLocation.Manual, left, 0);
+            (each.ShowActivated, each.ShowInTaskbar) = (false, false);
+            each.Show();
+        }
+        return (map, settings);
+    }
+
+    private MapWindow MakeMap() => Dress(new MapWindow(this));
+    private SettingsWindow MakeSettings() => Dress(new SettingsWindow(this));
+
+    private T Dress<T>(T made) where T : Window
+    {
+        void Paint() => made.Icon = IconPicture.ForWindow(Mood.Clock(new(), false));
+        Paint();
+        Theme.IconChanged += Paint; // The windows live as long as the program.
+        return made;
+    }
+}

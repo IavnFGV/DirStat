@@ -34,7 +34,7 @@ public sealed class WslAgentManager : IDisposable
     private Process? process;
     private Task? startTask;
     private TimeSpan? resolvedAt, requestedAt;
-    private string status = "запуск";
+    private Phrase status = new("wsl.starting");
     private string? lastReadError;
     private DateTime lastMetricsWrite;
     private long lastMetricsLength;
@@ -42,7 +42,7 @@ public sealed class WslAgentManager : IDisposable
     private bool disposed;
 
     public AgentState State { get; private set; } = AgentState.Starting;
-    public string Status => lastReadError is null ? status : "ошибка JSON: " + lastReadError;
+    public Phrase Status => lastReadError is null ? status : new("wsl.bad-answer");
     public string? Distribution { get; private set; }
     public string TreePath { get; }
 
@@ -84,7 +84,7 @@ public sealed class WslAgentManager : IDisposable
     // A background check may be under way; the button must not get lost behind it.
     private async Task AfterAsync(Task? previous, bool restart)
     {
-        Set(AgentState.Starting, "запуск");
+        Set(AgentState.Starting, new("wsl.starting"));
         if (previous is { IsCompleted: false }) try { await previous; } catch { /* reported by its own caller */ }
         if (restart || !IsActive) await EnsureAsync(true);
     }
@@ -118,13 +118,13 @@ public sealed class WslAgentManager : IDisposable
                 if (decision == LaunchDecision.Sleeping)
                 {
                     if (State != AgentState.Sleeping) logger.Info($"WSL distribution {Distribution} is not running; not waking it");
-                    Set(AgentState.Sleeping, "спит, не бужу");
+                    Set(AgentState.Sleeping, new("wsl.sleeps"));
                 }
                 if (decision != LaunchDecision.Start) return;
             }
             if (disposed) return;
             Stop();
-            Set(AgentState.Starting, "запуск");
+            Set(AgentState.Starting, new("wsl.starting"));
             var paths = await Task.WhenAll(new[] { script, output, request }.Select(path => wsl.ToLinuxPathAsync(Distribution, path)));
             if (disposed) return;
             // stdin stays open for the agent's lifetime; when wsl.exe dies the pipe closes
@@ -135,14 +135,14 @@ public sealed class WslAgentManager : IDisposable
                 "--interval", interval.ToString(CultureInfo.InvariantCulture), "--exit-on-stdin-eof", "--exit-when-idle"
             });
             policy.Started(clock());
-            Set(AgentState.Running, "агент запущен: " + Distribution);
+            Set(AgentState.Running, new("wsl.works"));
             logger.Info($"WSL agent started; distribution={Distribution}; pid={process.Id}; interval={interval}s");
         }
         catch (Exception ex)
         {
             Stop();
             var pause = policy.StartFailed(clock());
-            Set(AgentState.Unavailable, "недоступен: " + ex.Message);
+            Set(AgentState.Unavailable, new("wsl.unavailable", ex.Message));
             logger.Error($"WSL agent start failed; retry in {pause.TotalSeconds:F0}s", ex);
         }
     }
@@ -152,22 +152,22 @@ public sealed class WslAgentManager : IDisposable
         switch (code)
         {
             case AgentLaunchPolicy.IdleExitCode:
-                Set(AgentState.Left, "никем не занят, агент ушёл");
+                Set(AgentState.Left, new("wsl.left"));
                 logger.Info($"WSL agent left because nobody else uses WSL; next start in {pause.TotalMinutes:F0} min or after WSL has slept");
                 break;
             case AgentLaunchPolicy.AlreadyRunningExitCode:
                 // A manual run, or an agent left after the app crashed, keeps writing metrics: use its data.
-                Set(AgentState.HeldByOther, "агент уже запущен другим процессом");
+                Set(AgentState.HeldByOther, new("wsl.other"));
                 logger.Info($"WSL agent lock is held by another instance; using its metrics, recheck in {pause.TotalSeconds:F0}s");
                 break;
             default:
-                Set(AgentState.Unavailable, "недоступен: агент завершился");
+                Set(AgentState.Unavailable, new("wsl.ended"));
                 logger.Error($"WSL agent exited with code {code}; retry in {pause.TotalSeconds:F0}s");
                 break;
         }
     }
 
-    private void Set(AgentState state, string text) { State = state; status = text; }
+    private void Set(AgentState state, Phrase text) { State = state; status = text; }
 
     public WslSnapshot? Read()
     {

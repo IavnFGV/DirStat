@@ -1,0 +1,76 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The colours of the map, in the order of FileKind. They were chosen in the mockup so that neighbours differ for every eye. -->
+    <Color x:Key="Map.Light.Video">#257DE0</Color>
+    <Color x:Key="Map.Light.Program">#F47230</Color>
+    <Color x:Key="Map.Light.Data">#00B894</Color>
+    <Color x:Key="Map.Light.Game">#F2A600</Color>
+    <Color x:Key="Map.Light.Picture">#EE7FAC</Color>
+    <Color x:Key="Map.Light.Text">#008A17</Color>
+    <Color x:Key="Map.Light.Other">#A8A29B</Color>
+    <Color x:Key="Map.Light.Unseen">#D9D5CF</Color>
+    <Color x:Key="Map.Light.Seed">#5B2F12</Color>
+    <Color x:Key="Map.Light.Sun">#F5A800</Color>
+    <Color x:Key="Map.Dark.Video">#338CED</Color>
+    <Color x:Key="Map.Dark.Program">#E76624</Color>
+    <Color x:Key="Map.Dark.Data">#00A888</Color>
+    <Color x:Key="Map.Dark.Game">#D28E05</Color>
+    <Color x:Key="Map.Dark.Picture">#E24D8B</Color>
+    <Color x:Key="Map.Dark.Text">#0AAC23</Color>
+    <Color x:Key="Map.Dark.Other">#77716B</Color>
+    <Color x:Key="Map.Dark.Unseen">#403D3A</Color>
+    <Color x:Key="Map.Dark.Seed">#F0CFA0</Color>
+    <Color x:Key="Map.Dark.Sun">#FFD45C</Color>
+    <!-- Words on a block. -->
+    <Color x:Key="Map.InkDark">#0B0B0B</Color>
+    <Color x:Key="Map.InkLight">#FFFFFF</Color>
+    <!-- The dot of an alarm near the clock. -->
+    <Color x:Key="Map.Alarm">#E5383B</Color>
+    <!-- Seeds of the picture of the program: seen on a white page and on a dark one. -->
+    <Color x:Key="Map.IconSeed">#B5651D</Color>
+
+    <Style x:Key="DiskChoice" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="MinWidth" Value="172"/>
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Plate" CornerRadius="7" Background="Transparent" Padding="11,5,11,6">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Line}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Raised}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="MapRow" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="MinHeight" Value="44"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Plate" CornerRadius="7" Background="Transparent" Padding="8,5">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Line}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

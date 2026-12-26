@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\VERSION').Trim())</Version>
+    <Product>Подсолнух</Product>
+    <AssemblyTitle>Подсолнух</AssemblyTitle>
+    <Company>IavnFGV</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="texts\*.json" LogicalName="texts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="icons.json" LogicalName="icons.json" />
+    <EmbeddedResource Include="demo\*.json" LogicalName="demo/%(Filename)%(Extension)" />
+    <ProjectReference Include="..\DiskSpaceMonitor.Core\DiskSpaceMonitor.Core.csproj" />
+    <ProjectReference Include="..\..\busy-garden\src\BusyGarden.Wpf\BusyGarden.Wpf.csproj" />
+    <None Include="..\..\wsl\*.py" LinkBase="wsl" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="DiskSpaceMonitor.Tests" />
+  </ItemGroup>
+
+</Project>
