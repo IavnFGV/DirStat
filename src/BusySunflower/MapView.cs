@@ -111,7 +111,7 @@ internal sealed class MapView : FrameworkElement
     {
         var (was, old) = (scene == Scene.Map ? node : null, map);
         DropField();
-        (scene, node, this.order, zoom) = (Scene.Map, next, order, null);
+        (scene, node, this.order, zoom, finished, kinds) = (Scene.Map, next, order, null, [], []);
         Point(null);
         if (ActualWidth < 1) return;
         map = MapLayout.Of(next, Bounds, LeastArea, order);
@@ -193,7 +193,7 @@ internal sealed class MapView : FrameworkElement
     private void Settle()
     {
         DropField();
-        (scene, changed) = (Scene.Map, Animations.Now);
+        (scene, changed, finished, kinds) = (Scene.Map, Animations.Now, [], []); // The parts are a second copy of the whole disk.
         Calm();
         Want();
         Settled?.Invoke();

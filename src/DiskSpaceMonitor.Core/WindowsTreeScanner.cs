@@ -25,6 +25,9 @@ public sealed class ScanProgress
     public IReadOnlyList<DiskTreeNode> Finished { get { lock (finished) return [.. finished]; } }
 
     internal void Finish(DiskTreeNode top) { lock (finished) finished.Add(top); }
+
+    /// <summary>All of the disk is known now, its parts are not needed any more.</summary>
+    internal void Forget() { lock (finished) finished.Clear(); }
 }
 
 /// <summary>

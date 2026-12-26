@@ -13,7 +13,8 @@ namespace BusySunflower;
 internal sealed class App(Services services, bool demo, bool updated) : Application
 {
     private static readonly TimeSpan PollTime = TimeSpan.FromSeconds(5), ReadingTime = TimeSpan.FromSeconds(.5);
-    private readonly DispatcherTimer poll = new(DispatcherPriority.Background) { Interval = PollTime }, watch = new(DispatcherPriority.Background) { Interval = ReadingTime };
+    private readonly DispatcherTimer poll = new(DispatcherPriority.Background) { Interval = PollTime }, watch = new(DispatcherPriority.Background) { Interval = ReadingTime },
+        tidy = new(DispatcherPriority.ContextIdle) { Interval = TimeSpan.FromSeconds(10) };
     private readonly Dictionary<MapSource, (long Since, bool Admin)> reading = [];
     private readonly HashSet<MapSource> admin = [];
     private AppLogger logger = null!;
@@ -103,6 +104,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             Poll();
         }
         watch.Tick += (_, _) => Look();
+        tidy.Tick += (_, _) => Tidy();
 
         old = demo || AppFolder.Mark != "" ? null : new OldCopy(); // A trial with its own data is not in the way of the earlier program.
         var result = services.Install.TakeResult(updated);
@@ -264,8 +266,28 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             services.Log("disk_read", disk.LastError == null ? null : "NotRead", ("ms", (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds), ("admin", rights), ("wsl", disk is WslMapSource), ("reason", disk.LastError?.Key ?? "none"), ("refused", disk.ElevationRefused));
             Ended?.Invoke(disk);
         }
-        if (reading.Count == 0) watch.Stop();
+        if (reading.Count == 0)
+        {
+            watch.Stop();
+            TidySoon();
+        }
         Read?.Invoke();
+    }
+
+    /// <summary>A disk has been read or the map is hidden: soon nothing moves, and what was needed for that goes back to Windows.
+    /// Otherwise the program would keep hundreds of megabytes near the clock all day.</summary>
+    internal void TidySoon()
+    {
+        tidy.Stop();
+        tidy.Start();
+    }
+
+    private void Tidy()
+    {
+        if (reading.Count > 0 || map?.View.Moving(Animations.Now) == true) return; // It asks again in a while.
+        tidy.Stop();
+        foreach (var disk in Disks) disk.Forget();
+        Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
     }
 
     internal bool HasWsl => agent != null || demo || Still;
@@ -389,6 +411,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         SystemEvents.DisplaySettingsChanged -= Rearranged;
         poll.Stop();
         watch.Stop();
+        tidy.Stop();
         settings?.Stop();
         tray?.Dispose();
         agent?.Dispose();

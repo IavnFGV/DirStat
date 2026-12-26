@@ -173,7 +173,7 @@ internal sealed class MapWindow : Window
             app.Ended -= Done;
             app.Again -= Restart;
         };
-        IsVisibleChanged += (_, _) => { if (IsVisible) Progress(); }; // The day may have changed: «today» is another word now.
+        IsVisibleChanged += (_, _) => { if (IsVisible) Progress(); else app.TidySoon(); }; // The day may have changed: «today» is another word now.
         PreviewKeyDown += Keys;
         ShowDisks();
         Reword();
@@ -214,13 +214,14 @@ internal sealed class MapWindow : Window
     {
         var screens = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
         var flies = Animations.Allowed && app.NearClock() is { } near && screens.Contains(near.TopLeft);
-        _ = FrameFlight.Open(this, sign, app.NearClock, show: flies || IsVisible ? null : Appear);
+        _ = FrameFlight.Open(this, sign, app.NearClock, show: flies || painted ? null : Appear);
+        painted = true;
     }
 
-    private bool away; // Beyond the edge of the screens for a moment.
+    private bool painted, away; // Away: beyond the edge of the screens for a moment.
 
-    /// <summary>Without a flight. FrameFlight shows the window cloaked and soon uncloaks it, but its first picture may come later than that, and an empty window
-    /// would be seen for a moment. So it is uncloaked beyond the edge of the screens and comes to its place when it is drawn. tests/first_frame.py looks at that.</summary>
+    /// <summary>The first time and without a flight. FrameFlight shows the window cloaked and soon uncloaks it, but its first picture may come later than that, and an empty window
+    /// would be seen for a moment. So it is uncloaked beyond the edge of the screens and comes to its place when it is drawn. Later Windows keeps the last picture. tests/first_frame.py looks at that.</summary>
     private async void Appear()
     {
         Show();

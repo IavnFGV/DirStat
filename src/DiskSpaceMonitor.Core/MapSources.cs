@@ -66,6 +66,8 @@ public abstract class MapSource
     /// <summary>It is being read just now with the rights of the administrator.</summary>
     public virtual bool WithRights => false;
     public abstract void StartScan(bool tryAdmin);
+    /// <summary>The disk has been read and is on the map: its parts are not needed any more.</summary>
+    public virtual void Forget() { }
     /// <summary>Counters of the running scan, asked only while it runs.</summary>
     protected abstract (long Files, long Bytes, long Used) Counters { get; }
 
@@ -243,6 +245,13 @@ public sealed class WindowsMapSource : MapSource
         if (WindowsTreeScanner.IsElevated()) { StartLocal(elevated: true); return; }
         if (tryAdmin && !adminDeclined && TryStartHelper()) return;
         StartLocal(elevated: false);
+    }
+
+    public override void Forget()
+    {
+        if (Running) return;
+        localProgress?.Forget();
+        parts = null;
     }
 
     private bool TryStartHelper()
