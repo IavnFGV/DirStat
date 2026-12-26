@@ -120,6 +120,8 @@ internal static class CoreTests
         Check(problem is null && created.Drives.Count > 0 && File.Exists(path), "default settings created");
         File.WriteAllText(path, """{"Drives":["C:\\"],"WarningFreeGiB":50}""");
         Check(MonitorConfig.Load(path, out problem).WarningFreeGiB == 50 && problem is null, "settings read");
+        File.WriteAllText(path, """{"WarningFreeGiB":50}""");
+        Check(MonitorConfig.Load(path, out problem) is { WarningFreeGiB: 50, Drives.Count: > 0 } && problem is null, "settings without a list of disks mean every disk");
         File.WriteAllText(path, """{"Drives":["C:\"]}""");
         var loaded = MonitorConfig.Load(path, out problem);
         Check(problem is not null && loaded.WarningFreeGiB == 30 && loaded.Drives.Count > 0, "broken settings: defaults and a message");

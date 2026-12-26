@@ -86,6 +86,7 @@ public sealed class MonitorConfig
             loaded.WslAgentIntervalSeconds < 2 || loaded.HistoryRetentionDays is < 1 or > 36500 || loaded.AlertCooldownMinutes < 0 ||
             loaded.EmergencyFreeGiB < 0 || loaded.CriticalFreeGiB < loaded.EmergencyFreeGiB || loaded.WarningFreeGiB < loaded.CriticalFreeGiB || loaded.RapidGrowthGiBPerMinute < 0)
             throw new InvalidDataException("Out of range");
+        if (loaded.Drives.Count == 0) loaded.Drives = CreateDefault().Drives; // A file without the list means every disk.
         return loaded;
     }
 }
