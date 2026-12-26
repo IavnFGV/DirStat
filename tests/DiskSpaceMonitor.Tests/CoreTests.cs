@@ -290,7 +290,7 @@ internal static class CoreTests
         Check(agent.State == AgentState.Running && wsl.Starts == 6, "click is not lost behind a check");
         wsl.Fails = true;
         await agent.RestartAsync();
-        Check(agent.State == AgentState.Unavailable && agent.Status is { Key: "wsl.unavailable" } why && why.ToString().Contains("no python") && !agent.IsActive, "failed start is reported");
+        Check(agent.State == AgentState.Unavailable && agent.Status is { Key: "wsl.unavailable" } why && !why.ToString().Contains("no python") && !agent.IsActive, "failed start is reported");
     }
 
     private static async Task Map(string directory)

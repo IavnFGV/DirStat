@@ -20,6 +20,9 @@ internal sealed class RunLog(Journal journal, bool demo)
 
     internal void Start(string mode, string by) => Add("start", null, ("mode", mode), ("by", by));
 
+    /// <summary>A second start: the first copy has not answered.</summary>
+    internal void Hung() => Add("start", new EventError("NotResponding", null, null), ("mode", "second"), ("by", "person"));
+
     internal void Ready() => Add("ready", null, ("ms", Ms(Stopwatch.GetElapsedTime(began))));
 
     /// <summary>Why the program ends. The first reason is the true one: the others follow from it. A run without this line was stopped, hung or cut off.</summary>

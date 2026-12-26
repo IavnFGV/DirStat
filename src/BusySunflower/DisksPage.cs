@@ -27,7 +27,12 @@ internal sealed class DisksPage : StackPanel
 
         wslState.Margin = wslMore.Margin = new Thickness(0, 4, 0, 0);
         writersTitle.Margin = foldersTitle.Margin = new Thickness(0, 16, 0, 2);
-        restart.Click += (_, _) => app.RestartAgent();
+        restart.Click += async (_, _) =>
+        {
+            restart.IsEnabled = false; // It stands where it is until its work is done.
+            try { await app.RestartAgent(); }
+            finally { restart.IsEnabled = true; }
+        };
         analyze.Click += (_, _) => app.Analyze();
         foreach (var part in new UIElement[] { wslTitle, wslState, wslMore, new WrapPanel { Margin = new Thickness(0, 10, 0, 0), Children = { restart, analyze } }, writersTitle, writers, foldersTitle, folders }) wsl.Children.Add(part);
         Children.Add(wsl);

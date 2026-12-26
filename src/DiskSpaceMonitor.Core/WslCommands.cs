@@ -16,6 +16,20 @@ public interface IWslCommands
     Process Start(string distribution, IEnumerable<string> command);
 }
 
+/// <summary>What is wrong with WSL. The user gets the phrase; the words of wsl.exe itself are only for the local log.</summary>
+public sealed class WslTrouble(string key, string? detail = null) : Exception(detail is null ? key : $"{key}: {detail}")
+{
+    public string Key => key;
+
+    public static Phrase Of(Exception error) => new(error switch
+    {
+        WslTrouble known => known.Key,
+        TimeoutException => "wsl.silent",
+        System.ComponentModel.Win32Exception => "wsl.none", // There is no wsl.exe.
+        _ => "wsl.unavailable",
+    });
+}
+
 public sealed class WslCommands : IWslCommands
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
@@ -32,14 +46,14 @@ public sealed class WslCommands : IWslCommands
             var version = System.Text.RegularExpressions.Regex.Match(string.Join('\n', WslDiscovery.ParseList(output)), @"\d+(\.\d+){2,3}");
             return code == 0 && version.Success ? version.Value : "old";
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException or IOException or InvalidOperationException) { return ex is TimeoutException ? "silent" : "none"; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException or IOException or InvalidOperationException or WslTrouble) { return ex is TimeoutException ? "silent" : "none"; }
     }
 
     public async Task<string> ResolveAsync(string configured)
     {
         if (!string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase)) return configured;
         var (code, output, _) = await RunAsync("--list", "--quiet");
-        if (code != 0) throw new InvalidOperationException(Phrase.Of("wsl.no-list"));
+        if (code != 0) throw new WslTrouble("wsl.no-list");
         return WslDiscovery.Choose(WslDiscovery.ParseList(output));
     }
 
@@ -54,7 +68,7 @@ public sealed class WslCommands : IWslCommands
         var (code, output, error) = await RunAsync("-d", distribution, "--exec", "wslpath", "-a", "-u", WslDiscovery.NormalizeWindowsPath(windowsPath));
         // Linux programs answer in UTF-8 whatever the Windows code page is.
         var value = Encoding.UTF8.GetString(output).Trim();
-        if (code != 0 || value.Length == 0) throw new InvalidOperationException(Phrase.Of("wsl.no-path", string.Join(' ', WslDiscovery.ParseList(error))));
+        if (code != 0 || value.Length == 0) throw new WslTrouble("wsl.no-path", string.Join(' ', WslDiscovery.ParseList(error)));
         return value;
     }
 
@@ -80,7 +94,7 @@ public sealed class WslCommands : IWslCommands
         catch (OperationCanceledException)
         {
             try { process.Kill(true); } catch { }
-            throw new TimeoutException(Phrase.Of("wsl.silent"));
+            throw new TimeoutException("wsl.exe");
         }
         return (process.ExitCode, output.ToArray(), error.ToArray());
     }
@@ -101,6 +115,6 @@ public static class WslDiscovery
     public static string Choose(IReadOnlyList<string> names)
     {
         var selected = names.FirstOrDefault(name => !name.StartsWith("docker-desktop", StringComparison.OrdinalIgnoreCase));
-        return selected ?? throw new InvalidOperationException(Phrase.Of("wsl.none"));
+        return selected ?? throw new WslTrouble("wsl.none");
     }
 }

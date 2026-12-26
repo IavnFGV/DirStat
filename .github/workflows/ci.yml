@@ -53,6 +53,15 @@ jobs:
           key: tools-${{ hashFiles('installer/fetch-inno.ps1', '**/*.csproj') }}
       - name: Tests
         run: dotnet run --project tests/DiskSpaceMonitor.Tests -c Release
+      - name: The window opens with its picture in it
+        shell: pwsh
+        run: |
+          python -X utf8 tests/first_frame.py (Get-Item src/BusySunflower/bin/Release/*/BusySunflower.exe).FullName shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: first-frame
+          path: shots
       - name: Package
         shell: pwsh
         env:

@@ -55,8 +55,8 @@ ru.StillRuns=Подсолнух ещё работает. Закройте его
 en.StillRuns=Busy Sunflower is still running. Close it and try again. No files were changed.
 ru.RunsNow=Сейчас работает:
 en.RunsNow=Running now:
-ru.CloseIt=Закрыть и продолжить?
-en.CloseIt=Close and continue?
+ru.CloseIt=Закрыть Подсолнух и продолжить?
+en.CloseIt=Close Busy Sunflower and continue?
 ru.Source=В этой папке лежит исходный код. Выберите другую.
 en.Source=This folder holds the source code. Choose another one.
 
@@ -170,3 +170,5 @@ begin
     (Pos(Lowercase('"' + ExpandConstant('{app}\app\BusySunflower.exe') + '"'), Lowercase(Command)) = 1) then
     RegDeleteValue(HKCU, RunKey, 'DiskSpaceMonitor');
 end;
+
+#include "..\busy-garden\installer\progress.iss"

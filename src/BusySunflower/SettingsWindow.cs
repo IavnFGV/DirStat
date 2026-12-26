@@ -14,11 +14,13 @@ internal sealed class SettingsWindow : BusyGardenWindow
 {
     /// <summary>The number of the section with updates.</summary>
     internal const int Update = 3;
+    private const int Letter = 4;
     private readonly App app;
     private readonly ListBox sections = new();
     private readonly Grid pages = new() { Margin = new Thickness(22, 18, 14, 18) };
     private readonly UpdatePage updates = new();
     private readonly SeedBox seeds = new();
+    private readonly FeedbackPage feedback = new();
     private readonly DisksPage disks;
     private readonly ListBoxItem update;
     private readonly Ellipse dot = new() { Width = 8, Height = 8, Margin = new Thickness(8, 0, 0, 0) };
@@ -43,6 +45,7 @@ internal sealed class SettingsWindow : BusyGardenWindow
         {
             Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Settings.Save(); },
             Close = () => { app.End("update"); return Task.CompletedTask; },
+            Report = Tell,
         };
         void Connect() => updates.Connect(source);
         Connect();
@@ -58,7 +61,6 @@ internal sealed class SettingsWindow : BusyGardenWindow
             services.Checked -= Mark;
             Speech.Changed -= Redraw;
         };
-        var feedback = new FeedbackPage();
         Draw(() => feedback.Connect(services.Feedback, Speech.Text("feedback.journal")));
 
         disks = new DisksPage(app);
@@ -80,6 +82,15 @@ internal sealed class SettingsWindow : BusyGardenWindow
         DockPanel.SetDock(border, Dock.Left);
         Content = new DockPanel { Children = { border, pages } };
         Section = 0;
+    }
+
+    /// <summary>An update has not been installed: the page tells why and offers a report. The log of the installer is already in it.</summary>
+    internal void Failed(string problem) => updates.Failed(problem);
+
+    private void Tell(string problem)
+    {
+        Section = Letter;
+        feedback.Problem(problem);
     }
 
     internal SeedBox Seeds => seeds;
@@ -226,7 +237,7 @@ internal sealed class SettingsWindow : BusyGardenWindow
     /// <summary>Asks whether to reset the settings, or takes the question away.</summary>
     internal Action<bool> AskReset { get; private set; } = null!;
 
-    /// <summary>One question in the place of the button.</summary>
+    /// <summary>One question under the button, which stays in its place.</summary>
     private void AddReset(Panel panel)
     {
         var ask = MakeButton(() => Speech.Text("reset.ask"), "Quiet");
@@ -235,14 +246,14 @@ internal sealed class SettingsWindow : BusyGardenWindow
         (yes.Padding, no.Margin) = (new Thickness(18, 0, 18, 0), new Thickness(6, 4, 0, 4));
         var words = Words(() => Speech.Text("reset.question"), "BodyText");
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Assertive);
-        var question = new StackPanel { Margin = new Thickness(0, 20, 0, 0), Children = { words, new WrapPanel { Margin = new Thickness(0, 8, 0, 0), Children = { yes, no } } } };
+        var question = new StackPanel { Margin = new Thickness(0, 8, 0, 0), Children = { words, new WrapPanel { Margin = new Thickness(0, 8, 0, 0), Children = { yes, no } } } };
         var done = Block("NoteText");
         Draw(() => done.Text = ""); // Another language takes the old answer away.
         AutomationProperties.SetLiveSetting(done, AutomationLiveSetting.Polite);
 
         void Turn(bool asking)
         {
-            (question.Visibility, ask.Visibility) = asking ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+            (question.Visibility, ask.IsEnabled) = (asking ? Visibility.Visible : Visibility.Collapsed, !asking);
             done.Text = "";
             var next = asking ? no : ask;
             if (IsActive) next.Focus(); // A window for pictures must not take the keyboard from the user.
@@ -253,6 +264,8 @@ internal sealed class SettingsWindow : BusyGardenWindow
         question.Visibility = Visibility.Collapsed;
         AskReset = Turn;
         ask.Click += (_, _) => Turn(true);
+        // The page scrolls to the question and this button may come under the mouse: the second half of a double click is not an answer.
+        yes.PreviewMouseLeftButtonDown += (_, e) => e.Handled = e.ClickCount > 1;
         no.Click += (_, _) => Turn(false);
         yes.Click += (_, _) =>
         {

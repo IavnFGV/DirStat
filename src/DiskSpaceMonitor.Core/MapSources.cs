@@ -66,6 +66,8 @@ public abstract class MapSource
     /// <summary>It is being read just now with the rights of the administrator.</summary>
     public virtual bool WithRights => false;
     public abstract void StartScan(bool tryAdmin);
+    /// <summary>The disk has been read and is on the map: its parts are not needed any more.</summary>
+    public virtual void Forget() { }
     /// <summary>Counters of the running scan, asked only while it runs.</summary>
     protected abstract (long Files, long Bytes, long Used) Counters { get; }
 
@@ -136,7 +138,7 @@ public sealed class WslMapSource : MapSource
         }
         if (pendingRequest is not null && !Pending) pendingRequest = null;
         if (agent.State == AgentState.Unavailable) return; // keep the reason on screen
-        LastError = status?.State == "error" && !Pending ? new("scan.failed-wsl", status.Error ?? "") : null;
+        LastError = status?.State == "error" && !Pending ? new("scan.failed-wsl") : null; // The reason is in the log of the helper.
     }
 
     public override void StartScan(bool tryAdmin)
@@ -206,7 +208,7 @@ public sealed class WindowsMapSource : MapSource
                 if (code is not 0)
                 {
                     var detail = File.Exists(ErrorPath) ? File.ReadAllText(ErrorPath) : $"code {code?.ToString() ?? "?"}";
-                    LastError = new("scan.failed", detail);
+                    LastError = new("scan.failed"); // The reason is for the log: the words of Windows help nobody.
                     logger.Error($"Elevated tree scan of {root} failed: {detail}");
                 }
                 else logger.Info($"Elevated tree scan of {root} finished");
@@ -243,6 +245,13 @@ public sealed class WindowsMapSource : MapSource
         if (WindowsTreeScanner.IsElevated()) { StartLocal(elevated: true); return; }
         if (tryAdmin && !adminDeclined && TryStartHelper()) return;
         StartLocal(elevated: false);
+    }
+
+    public override void Forget()
+    {
+        if (Running) return;
+        localProgress?.Forget();
+        parts = null;
     }
 
     private bool TryStartHelper()
@@ -299,7 +308,7 @@ public sealed class WindowsMapSource : MapSource
             catch (OperationCanceledException) { logger.Info($"Tree scan of {root} gave way to one with admin rights"); }
             catch (Exception ex)
             {
-                LastError = new("scan.failed", ex.Message);
+                LastError = new("scan.failed");
                 logger.Error($"Tree scan of {root} failed", ex);
             }
         });

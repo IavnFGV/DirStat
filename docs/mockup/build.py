@@ -11,7 +11,7 @@ parts = {
     "/*RAYS*/": (data / "rays.js").read_text(encoding="utf8"),
     "/*DEMO*/": (here.parents[1] / "src/BusySunflower/demo/ru.json").read_text(encoding="utf8"),
 }
-for name, marks in {"index": ["/*FONT*/", "/*DATA*/", "/*RAYS*/"], "header": ["/*FONT*/", "/*DEMO*/"]}.items():
+for name, marks in {"index": ["/*FONT*/", "/*DATA*/", "/*RAYS*/"], "header": ["/*FONT*/", "/*DEMO*/"], "install": ["/*FONT*/"]}.items():
     page = (here / f"{name}.src.html").read_text(encoding="utf8")
     for mark in marks:
         assert page.count(mark) == 1, mark

@@ -13,7 +13,8 @@ namespace BusySunflower;
 internal sealed class App(Services services, bool demo, bool updated) : Application
 {
     private static readonly TimeSpan PollTime = TimeSpan.FromSeconds(5), ReadingTime = TimeSpan.FromSeconds(.5);
-    private readonly DispatcherTimer poll = new(DispatcherPriority.Background) { Interval = PollTime }, watch = new(DispatcherPriority.Background) { Interval = ReadingTime };
+    private readonly DispatcherTimer poll = new(DispatcherPriority.Background) { Interval = PollTime }, watch = new(DispatcherPriority.Background) { Interval = ReadingTime },
+        tidy = new(DispatcherPriority.ContextIdle) { Interval = TimeSpan.FromSeconds(10) };
     private readonly Dictionary<MapSource, (long Since, bool Admin)> reading = [];
     private readonly HashSet<MapSource> admin = [];
     private AppLogger logger = null!;
@@ -30,7 +31,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private (string, PlantPose, bool)? near;
     private string? found;
     private MapSource? asking;
-    private bool closing, pretended, told;
+    private bool closing, pretended, told, wanted;
 
     internal AppSettings Settings { get; private set; } = new();
     internal MonitorConfig Config { get; private set; } = new();
@@ -103,14 +104,20 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             Poll();
         }
         watch.Tick += (_, _) => Look();
+        tidy.Tick += (_, _) => Tidy();
 
         old = demo || AppFolder.Mark != "" ? null : new OldCopy(); // A trial with its own data is not in the way of the earlier program.
-        if (services.Install.TakeResult(updated) is var (version, failed))
-            Say(failed == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"), failed ?? Speech.Text("hint.updated-more", version.Product, version.Build));
+        var result = services.Install.TakeResult(updated);
+        if (result?.Error is { } failed)
+        {
+            ShowSettings(null, SettingsWindow.Update);
+            settings!.Failed(failed);
+        }
+        else if (result?.Version is { } version) Say(Speech.Text("hint.updated"), Speech.Text("hint.updated-more", version.Product, version.Build));
         else if (old?.Runs == true) Say(Speech.Text("hint.old"), Speech.Text("hint.old-more"));
         else if (problem != null) Say(Speech.Text("hint.config"), problem.ToString());
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"));
-        if (demo) ShowMap();
+        if (demo && result?.Error == null || wanted) ShowMap();
         services.Start();
         services.Run.Ready();
         found ??= "made up";
@@ -240,7 +247,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         {
             reading.Remove(disk);
             services.Log("disk_read", error);
-            Say(Speech.Text("map.failed"), Speech.Text("map.failed-more"));
+            Say(Speech.Text("map.failed"), Speech.Text("scan.failed"));
             return;
         }
         finally { asking = null; }
@@ -259,8 +266,28 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             services.Log("disk_read", disk.LastError == null ? null : "NotRead", ("ms", (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds), ("admin", rights), ("wsl", disk is WslMapSource), ("reason", disk.LastError?.Key ?? "none"), ("refused", disk.ElevationRefused));
             Ended?.Invoke(disk);
         }
-        if (reading.Count == 0) watch.Stop();
+        if (reading.Count == 0)
+        {
+            watch.Stop();
+            TidySoon();
+        }
         Read?.Invoke();
+    }
+
+    /// <summary>A disk has been read or the map is hidden: soon nothing moves, and what was needed for that goes back to Windows.
+    /// Otherwise the program would keep hundreds of megabytes near the clock all day.</summary>
+    internal void TidySoon()
+    {
+        tidy.Stop();
+        tidy.Start();
+    }
+
+    private void Tidy()
+    {
+        if (reading.Count > 0 || map?.View.Moving(Animations.Now) == true) return; // It asks again in a while.
+        tidy.Stop();
+        foreach (var disk in Disks) disk.Forget();
+        Task.Run(() => GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true));
     }
 
     internal bool HasWsl => agent != null || demo || Still;
@@ -272,7 +299,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         Poll();
     }
 
-    internal async void RestartAgent()
+    internal async Task RestartAgent()
     {
         if (agent == null) return;
         await agent.RestartAsync();
@@ -384,6 +411,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         SystemEvents.DisplaySettingsChanged -= Rearranged;
         poll.Stop();
         watch.Stop();
+        tidy.Stop();
         settings?.Stop();
         tray?.Dispose();
         agent?.Dispose();
@@ -424,11 +452,18 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         ];
     }
 
-    internal void ShowMap()
+    internal async void ShowMap()
     {
-        if (tray == null || closing) return; // A second copy may ask before this one is ready.
+        if (closing) return;
+        if (menu == null) { wanted = true; return; } // A second copy may ask before this one is ready.
         hint?.Leave();
         map ??= MakeMap();
+        if (!map.IsVisible && !map.Ready.IsCompleted)
+        {
+            // The window comes with its map in it: a little later, but without an empty one first.
+            await Task.WhenAny(map.Ready, Task.Delay(MapWindow.Patience));
+            if (closing) return;
+        }
         if (map.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(map); // Also over the whole screen, if it was.
         map.Open();
     }

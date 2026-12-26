@@ -145,7 +145,7 @@ public sealed class WslAgentManager : IDisposable
         {
             Stop();
             var pause = policy.StartFailed(clock());
-            Set(AgentState.Unavailable, new("wsl.unavailable", ex.Message));
+            Set(AgentState.Unavailable, WslTrouble.Of(ex));
             logger.Error($"WSL agent start failed; retry in {pause.TotalSeconds:F0}s", ex);
         }
     }

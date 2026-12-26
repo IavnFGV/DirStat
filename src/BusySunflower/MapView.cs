@@ -32,7 +32,7 @@ internal sealed class MapView : FrameworkElement
     private long used;
     private double share, shown, began, last, changed = double.NegativeInfinity;
     private (Box Whole, Box Part, bool Deeper)? zoom;
-    private bool running;
+    private bool running, again;
     private double drawn = -1;
     private int planted, up;
     private MapLayout? known;
@@ -111,7 +111,7 @@ internal sealed class MapView : FrameworkElement
     {
         var (was, old) = (scene == Scene.Map ? node : null, map);
         DropField();
-        (scene, node, this.order, zoom) = (Scene.Map, next, order, null);
+        (scene, node, this.order, zoom, finished, kinds) = (Scene.Map, next, order, null, [], []);
         Point(null);
         if (ActualWidth < 1) return;
         map = MapLayout.Of(next, Bounds, LeastArea, order);
@@ -193,7 +193,7 @@ internal sealed class MapView : FrameworkElement
     private void Settle()
     {
         DropField();
-        (scene, changed) = (Scene.Map, Animations.Now);
+        (scene, changed, finished, kinds) = (Scene.Map, Animations.Now, [], []); // The parts are a second copy of the whole disk.
         Calm();
         Want();
         Settled?.Invoke();
@@ -437,10 +437,17 @@ internal sealed class MapView : FrameworkElement
         Hovered?.Invoke(null);
     }
 
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        again = e.ClickCount > 1;
+    }
+
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
         if (scene == Scene.Closing) { Settle(); return; }
+        if (again) return; // The second half of a double click: another folder lies here already.
         if (Under(e.GetPosition(this)) is not { } at) return;
         if (IsDisk(at)) { Asked?.Invoke(at); return; }
         // One step at a time: the folder that lies in the one shown now.
