@@ -122,6 +122,7 @@ internal static class AppTests
         foreach (var disk in disks) disk.Held = null;
         map.View.Finish(disks[0].Load().Tree!, disks[0].Load().ReadOrder);
         for (var i = 0; i < 100 && map.View.Moving(Animations.Now); i++) await Task.Delay(100);
+        await Pictures.Settle(); // The last frame may still be on its way.
         var rest = map.View.Frames;
         await Task.Delay(400);
         Check(map.View.Frames == rest, "after the end nothing is drawn");
