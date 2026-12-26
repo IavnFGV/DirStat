@@ -35,6 +35,7 @@ internal sealed class MapWindow : Window
     private readonly WrapPanel key = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
     private readonly UniformGrid list = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll;
+    private readonly DockPanel below;
     private readonly TextBlock name = Block("BodyText"), path = Block("NoteText"), size = Block("BodyText");
     private MapColors colours;
     private MapSource? disk;
@@ -84,7 +85,7 @@ internal sealed class MapWindow : Window
             DockPanel.SetDock(acts, fits ? Dock.Right : Dock.Bottom);
             acts.HorizontalAlignment = fits ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
             acts.Margin = new Thickness(0, fits ? 0 : 6, 0, 0);
-            scroll!.Height = ActualHeight < 680 ? 96 : 148;
+            below!.Height = ActualHeight < 680 ? 96 : 148;
         };
 
         noteAct.Click += (_, _) => { if (disk != null) app.Check(disk, withRights: true); };
@@ -112,8 +113,12 @@ internal sealed class MapWindow : Window
         tabPlate.SetResourceReference(Border.BackgroundProperty, "Line");
         DockPanel.SetDock(tabPlate, Dock.Left);
         var above = new DockPanel { Margin = new Thickness(12, 8, 12, 4), Children = { tabPlate, key } };
-        scroll = new ScrollViewer { Content = list, Height = 148, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(8, 0, 4, 4) };
+        scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(8, 0, 4, 4) };
         scroll.SizeChanged += (_, _) => list.Columns = Math.Max(2, (int)(scroll.ActualWidth / 200));
+
+        // The message takes its place from the list: the map keeps its size, or its flowers would have to begin anew.
+        DockPanel.SetDock(note, Dock.Top);
+        below = new DockPanel { Height = 148, Children = { note, scroll } };
 
         BusyGarden.Wpf.Sign.SetIcon(copy, "copy");
         copy.Click += (_, _) => Copy();
@@ -128,8 +133,9 @@ internal sealed class MapWindow : Window
         foot.SetResourceReference(Border.BorderBrushProperty, "Line");
 
         var body = new DockPanel();
-        foreach (var top in new UIElement[] { header, note }) { DockPanel.SetDock(top, Dock.Top); body.Children.Add(top); }
-        foreach (var bottom in new UIElement[] { foot, scroll, above }) { DockPanel.SetDock(bottom, Dock.Bottom); body.Children.Add(bottom); }
+        DockPanel.SetDock(header, Dock.Top);
+        body.Children.Add(header);
+        foreach (var bottom in new UIElement[] { foot, below, above }) { DockPanel.SetDock(bottom, Dock.Bottom); body.Children.Add(bottom); }
         body.Children.Add(new Grid { Margin = new Thickness(6, 0, 6, 0), MinHeight = 120, Children = { view, empty } });
         Content = body;
 
@@ -151,6 +157,8 @@ internal sealed class MapWindow : Window
     }
 
     internal MapView View => view;
+    /// <summary>The words over the map, when there is none.</summary>
+    internal bool Empty => empty.IsVisible;
     internal MapSource? Disk => disk;
     internal DiskTreeNode? Node => node;
 
@@ -275,6 +283,7 @@ internal sealed class MapWindow : Window
         (disk, shot, node, kinds, broken) = (next, null, null, null, false);
         var mine = ++turn;
         Point(null);
+        loading = false;
         if (next.Running) { view.Watch(); listed = -1; Progress(); return; }
         if (next.ReadAt == null) { view.Clear(); Progress(); List(); return; }
         loading = true;
@@ -295,7 +304,7 @@ internal sealed class MapWindow : Window
 
     private async Task<DiskTreeSnapshot?> Load(MapSource from)
     {
-        try { return from is DemoDisk ? from.Load() : await Task.Run(from.Load); }
+        try { return from is DemoDisk demo ? await demo.Open() : await Task.Run(from.Load); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             app.Services.Log("map_open", error);
@@ -322,7 +331,7 @@ internal sealed class MapWindow : Window
         {
             if (!view.Reading)
             {
-                (shot, node, kinds) = (null, null, null);
+                (shot, node, kinds, loading) = (null, null, null, false);
                 turn++;
                 view.Watch();
             }
@@ -331,6 +340,7 @@ internal sealed class MapWindow : Window
             view.Tell(now!.Share ?? 0, now.UsedBytes, finished, disk.Kinds);
             if (listed != finished.Count + disk.Tops.Count * 1000) List();
         }
+        else if (view.Reading) loading = true; // Read to the end, and the map is still to be opened.
         Tell(now);
         Foot();
     }
@@ -341,9 +351,10 @@ internal sealed class MapWindow : Window
         {
             null => (Speech.Text("map.no-disks"), ""),
             { Stage: ScanStage.Reading } => ("", ""),
+            _ when loading => ("", ""),
             { Stage: ScanStage.Failed } when shot == null => (Speech.Text("map.failed"), disk!.LastError?.ToString() ?? ""),
             _ when broken => (Speech.Text("map.broken"), Speech.Text("map.broken-more")),
-            _ when shot != null || loading => ("", ""),
+            _ when shot != null => ("", ""),
             _ => (Speech.Text("map.empty"), disk!.EmptyHint?.ToString() ?? Speech.Text("map.empty-more")),
         };
         (emptyTitle.Text, emptyMore.Text) = (title, more);
@@ -368,7 +379,7 @@ internal sealed class MapWindow : Window
         var mine = ++turn;
         var tree = await Load(one);
         if (mine != turn || one != disk) return;
-        if (tree == null) { broken = true; view.Clear(); }
+        if (tree == null) { (broken, loading) = (true, false); view.Clear(); }
         else
         {
             (shot, node, kinds, broken, loading) = (tree, tree.Tree, null, false, false);
@@ -447,6 +458,7 @@ internal sealed class MapWindow : Window
             size.Text = now.UsedBytes > 0 ? Speech.Text("map.read-of", now.Text, Units.Bytes(now.Bytes), Units.Bytes(now.UsedBytes)) : now.Text;
             return;
         }
+        if (node == null && loading) return;
         if ((pointed ?? node) is not { } at) { (name.Text, path.Text, size.Text) = ("", "", ""); return; }
         name.Text = at.Parent == null ? disk!.ShortName : at.DisplayName;
         path.Text = at.FullPath;

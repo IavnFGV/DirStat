@@ -418,6 +418,7 @@ def main():
             LOG.info('Directory analysis finished; paths=%s errors=%s', len(directories),
                      sum(bool(item.get('error')) for item in directories))
             analysis_thread = None
+        reading = tree.running()
         payload = {
             'schemaVersion': 1, 'timestamp': timestamp(), 'hostname': socket.gethostname(),
             **filesystem(), 'topWriter': top,
@@ -462,7 +463,8 @@ def main():
         # Somebody looks at the map while the tree is read, and a new request should not wait: once a second is often enough for both.
         while time.monotonic() - started < args.interval:
             time.sleep(max(0, min(1, args.interval - (time.monotonic() - started))))
-            if tree.running() or changed(tree_request_path) != tree_request_time:
+            # Also right after the end: the last sample still said that the tree was being read.
+            if tree.running() or reading or changed(tree_request_path) != tree_request_time:
                 break
 
 

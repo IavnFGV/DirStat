@@ -150,6 +150,34 @@ internal static class AppTests
         }
     }
 
+    /// <summary>The last seconds of the reading, looked at all the time: a real map takes a while to open, and a message may come with it.</summary>
+    private static async Task End(App app, MapWindow map, DemoDisk disk)
+    {
+        Animations.User = true;
+        map.Choose(disk);
+        await Pictures.Settle();
+        (disk.Slow, disk.Partly) = (700, true);
+        app.Check(disk);
+        var (clock, end, closing, words) = (System.Diagnostics.Stopwatch.StartNew(), 0d, 0d, false);
+        var heights = new HashSet<double>();
+        while (clock.Elapsed.TotalSeconds < 30 && !(end > 0 && map.Node != null && !map.View.Closing))
+        {
+            await Task.Delay(15);
+            if (end == 0 && !disk.Running && map.View.Reading) end = clock.Elapsed.TotalSeconds;
+            words |= map.Empty;
+            heights.Add(map.View.ActualHeight);
+            if (map.View.Closing && closing == 0) closing = clock.Elapsed.TotalSeconds;
+        }
+        var whole = clock.Elapsed.TotalSeconds - closing;
+        await Pictures.Settle();
+        heights.Add(map.View.ActualHeight);
+        Check(end > 0 && map.Node != null && !words, "a disk that has been read is never called unread");
+        Check(heights.Count == 1 && Says(map, "закрыта для обычного"), $"the message does not move the map: {string.Join(' ', heights)}");
+        Check(!Animations.Allowed || closing > 0 && whole > 2, $"the flowers turn into the map to the end: {whole:0.0} s");
+        (disk.Slow, disk.Partly) = (0, false);
+        Animations.User = false;
+    }
+
     private static async Task Rights(App app)
     {
         var (disk, began, ended) = (new Asked(), DateTime.Now, new List<double>());
@@ -223,6 +251,7 @@ internal static class AppTests
         Check(map.View.Frames == rest, "after the end nothing is drawn");
         Animations.User = false;
         await Rights(app);
+        await End(app, map, disks[2]);
 
         (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
         await Pictures.Settle();
