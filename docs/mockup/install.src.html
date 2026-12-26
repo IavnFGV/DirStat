@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подсолнух: установка обновления</title>
+<meta name="claude:search" content="Макет маленького окна, которое видно, пока ставится обновление программы Подсолнух. Два варианта анимации: один подсолнух вырастает из семечка или всходит грядка из пяти. Ход установки можно двигать ползунком, сменить тему и выключить анимацию.">
+<style>
+@font-face{font-family:Onest;src:url(/*FONT*/);font-weight:100 900}
+:root{color-scheme:light;--bg:#FBFAF8;--raised:#fff;--ink:#171513;--muted:#635D57;--line:#17151322;--accent:#8A5200;--on:#fff;--tint:#8A520014;--shadow:#17151326}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1D1C1B;--raised:#2A2827;--ink:#F6F3EF;--muted:#B3ABA3;--line:#FFFFFF24;--accent:#FFC94A;--on:#2A1800;--tint:#FFC94A24;--shadow:#0008}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/24px Onest,'Segoe UI',sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:0 auto;padding:0 20px 70px}h1{font-size:34px;line-height:38px;margin:28px 0 8px}h2{font-size:22px;line-height:28px;margin:0 0 4px}p{margin:0 0 12px;max-width:70ch}.note{font-size:14px;line-height:20px;color:var(--muted)}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;min-height:44px;padding:0 14px;cursor:pointer}button:hover{background:var(--line)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-pressed=true],button.main{background:var(--accent);color:var(--on)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:6px 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.bar label{flex:1 1 240px;display:flex;align-items:center;gap:12px}.bar b{width:58px;text-align:right;font-variant-numeric:tabular-nums}
+input{flex:1;height:44px;accent-color:var(--accent)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}.one{background:var(--tint);border-radius:16px;padding:20px}
+.one>p{min-height:72px}.desk{display:grid;place-items:center;padding:14px 0 20px}
+.win{background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:24px 24px 20px;width:242px;box-shadow:0 8px 26px var(--shadow);text-align:center;line-height:22px;font-size:15px}.win canvas{display:block;margin:0 auto 12px;width:144px;height:144px}.win small{display:block;font-size:13px;height:20px;margin-top:2px;color:var(--muted);font-variant-numeric:tabular-nums}
+.film{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 4px}.film figure{margin:0;text-align:center;font-size:13px;line-height:18px;color:var(--muted)}.film canvas{display:block;width:100%;max-width:120px;aspect-ratio:1;margin:0 auto}
+ul{padding-left:20px;margin:8px 0;max-width:74ch}li{margin:4px 0}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.bar{position:static}}
+</style></head><body><main>
+<h1>Пока ставится обновление</h1>
+<p>Программа закрыта, файлы заменяются. Вместо окна установщика видно только это окошко. Рисунок растёт вместе с процентами, а не по часам. Выберите вариант: первый или второй.</p>
+<div class="bar"><button class="main" id="play">Показать установку</button><label><span>Поставлено</span><input type="range" id="share" min="0" max="100" value="0" aria-label="Сколько поставлено"><b id="much">0 %</b></label><button id="still" aria-pressed="false">Без анимации</button><button id="theme" aria-pressed="false">Тёмная тема</button></div>
+<div class="two">
+<section class="one"><h2>1. Из семечка</h2><p>Советую его. Семечко лежит в земле, из него тянется стебель, раскрываются листья, потом лепестки по кругу, один за другим.</p><div class="desk"><div class="win"><canvas data-draw="seed"></canvas>Ставим обновление<small></small></div></div><div class="film" data-draw="seed"></div></section>
+<section class="one"><h2>2. Грядка</h2><p>Пять семечек лежат в ряд. Подсолнухи всходят слева направо: каждый – пятая часть установки.</p><div class="desk"><div class="win"><canvas data-draw="bed"></canvas>Ставим обновление<small></small></div></div><div class="film" data-draw="bed"></div></section>
+</div>
+<h2 style="margin-top:36px">Как это ведёт себя</h2>
+<ul>
+<li>Загрузка кончается тем, что семечки лежат в ящичке. Установка начинается с семечек в земле, поэтому второе продолжает первое.</li>
+<li>Что выросло, там и стоит. Ничто не прыгает и не меняется местами, проценты стоят на одном месте.</li>
+<li>Дошло до 100 %, а программа ещё открывается: цветок качается на ветру, по семечкам идёт свет. Круг длится четыре секунды, начало сходится с концом.</li>
+<li>Без анимации сразу стоит готовый рисунок, меняются только проценты.</li>
+<li>Установщик молчит и процентов не шлёт: рисунок медленно растёт и убывает.</li>
+</ul>
+</main>
+<script>{
+const TAU = Math.PI * 2, GOLD = Math.PI * (3 - Math.sqrt(5)), $ = id => document.getElementById(id), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, p) => a + (b - a) * p, smooth = t => (t = clamp(t), t * t * (3 - 2 * t));
+const COLORS = { light: { first: '#EBA400', second: '#D95F02', seed: '#5B2F12', sun: '#F5A800', muted: '#635D57' }, dark: { first: '#FFD23D', second: '#FF8A2B', seed: '#F0CFA0', sun: '#FFD45C', muted: '#B3ABA3' } };
+let C = COLORS.light, theme = 'light', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hex = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), clamp(p))).toString(16).padStart(2, '0')).join('');
+const line = (g, p, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(...p[0]); g.quadraticCurveTo(...p[1], ...p[2]); g.stroke(); };
+const dash = (g, x, y, a, half, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x - Math.cos(a) * half, y - Math.sin(a) * half); g.lineTo(x + Math.cos(a) * half, y + Math.sin(a) * half); g.stroke(); };
+const petalInk = a => hex(C.first, C.second, .5 + .5 * Math.sin(a - .7));
+// The first part of a curve, up to t: it grows and what has grown stays.
+const part = ([a, b, c], t) => { const m = (p, q) => [mix(p[0], q[0], t), mix(p[1], q[1], t)], ab = m(a, b); return [a, ab, m(ab, m(b, c))]; };
+
+/* One sunflower. grow 0..1: stem, leaves, petals one after another, seeds from the rim to the middle. moment 0..1: the round while the program opens. */
+function flower(g, x, ground, R, height, grow, moment = null, late = 0) {
+  const big = R > 25, wave = moment === null ? 0 : Math.sin(TAU * moment), top = ground - height, stem = smooth(grow / .28);
+  if (stem > 0) { const n = big ? 4 : 2; for (let i = 0; i < n; i++) { const u = (i / (n - 1) * 2 - 1) * R * (big ? .035 : .05); line(g, part([[x + u * 1.5, ground], [x + u, mix(ground, top, .5)], [x + u * .7, top + R * .5]], stem), Math.max(.8, R * .022), C.second); } }
+  for (const s of [-1, 1]) { const k = smooth((grow - (s < 0 ? .14 : .2)) / .16); if (k <= 0) continue; const fy = mix(ground, top + R, s < 0 ? .3 : .52), tx = x + s * R * .72, ty = fy - R * .26, dx = tx - x, dy = ty - fy, at = (t, u) => [x + dx * t * k - dy * u * k, fy + dy * t * k + dx * u * k], n = big ? 5 : 3;
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, far = Math.abs(u) ** 1.5; line(g, [at(.1 + .1 * far, u * .1), at(.5, u * .42), at(1 - .24 * far, u * .12)], Math.max(.8, R * .026), C.second); } }
+  const n = big ? 14 : 12, veins = big ? 5 : 3, w = Math.max(.7, clamp((big ? .125 : .16) / veins, .012, .07) * R), turn = wave * .05;
+  const spot = (a, r) => { a += turn * r + (moment === null ? 0 : .05 * Math.sin(a * 2) * wave * r); return [x + Math.sin(a) * r * R, top - Math.cos(a) * r * R]; };
+  for (let i = 0; i < n; i++) { const a = i * TAU / n, k = smooth((grow - .3 - .6 * i / n) / .1); if (k <= 0) continue;
+    for (let j = 0; j < veins; j++) { const u = j / (veins - 1) * 2 - 1, far = Math.abs(u) ** 1.5, r0 = .59 + .04 * far, r1 = 1 - .2 * far, wide = .78 * Math.PI / n; line(g, part([spot(a + u * wide * .66, r0), spot(a + u * wide * 1.25, .8), spot(a + u * wide * .62, r1)], k), w, petalInk(a)); }
+    if (big) { const b = a + TAU / n / 2; line(g, part([spot(b, .74), spot(b, .83), spot(b, .92)], k), w, petalInk(b)); } }
+  const N = big ? 55 : 13, step = .5 / Math.sqrt(N) * R;
+  for (let i = 0; i < N; i++) { const q = Math.sqrt((i + .5) / N), k = smooth((grow - .26 - .3 * (1 - q)) / .12); if (k <= 0) continue; const a = i * GOLD, lit = moment === null ? 0 : Math.exp(-(((moment * 1.6 - .3 - late - (1 - q)) / .16) ** 2)) * Math.sin(Math.PI * moment); dash(g, x + Math.sin(a) * .5 * q * R, top - Math.cos(a) * .5 * q * R, a - Math.PI / 2, step * .6 * k, step * .62 * k, hex(C.seed, C.sun, lit)); } }
+// The row of seeds in the ground: the planted ones are gone into their stems.
+function soil(g, planted, grow) { const N = 17; for (let i = 0; i < N; i++) { const x = 12 + i * 7.5, mine = planted.indexOf(i), k = mine < 0 ? 0 : grow(mine); dash(g, x, 134 + (i % 2) * 3, i * 1.9, 1.7, 2.6, hex(mine < 0 ? hex(C.seed, C.muted, .45) : C.sun, C.seed, mine < 0 ? 0 : k)); } }
+const DRAW = {
+  seed(g, share, moment) { soil(g, [8], () => share); flower(g, 72, 132, 41, 87, share, moment); },
+  bed(g, share, moment) { const own = i => clamp(share * 5 - i), tall = [62, 84, 70, 96, 66]; soil(g, [1, 4, 8, 12, 15], own); [1, 4, 8, 12, 15].forEach((s, i) => flower(g, 12 + s * 7.5, 132, 15.5, tall[i], own(i), moment, i * .06)); } };
+function paint(c, size, share, moment) { const d = Math.min(3, devicePixelRatio || 1), W = Math.round(size * d); if (c.width !== W) c.width = c.height = W; const g = c.getContext('2d'); g.setTransform(W / 144, 0, 0, W / 144, 0, 0); g.clearRect(0, 0, 144, 144); g.lineCap = 'round'; DRAW[c.dataset.draw](g, share, moment); }
+
+const films = [...document.querySelectorAll('.film')], live = [...document.querySelectorAll('.win canvas')], says = [...document.querySelectorAll('.win small')];
+films.forEach(f => f.innerHTML = [0, 15, 30, 45, 60, 75, 90, 100].map(p => `<figure><canvas data-draw="${f.dataset.draw}" data-at="${p}"></canvas>${p} %</figure>`).join(''));
+const strip = () => films.forEach(f => f.querySelectorAll('canvas').forEach(c => paint(c, 120, c.dataset.at / 100, null)));
+// As a real installer: the news come in steps, the picture goes after them softly.
+const NEWS = [[0, 0], [.5, 3], [.9, 11], [1.5, 18], [2, 31], [2.9, 38], [3.4, 52], [4.3, 60], [4.8, 74], [5.8, 83], [6.6, 91], [7.4, 100]];
+let run = null, goal = 0, shown = 0, full = null, last = 0;
+function frame(now) { now /= 1000; const dt = Math.min(.1, now - last); last = now;
+  if (run !== null) { run += dt; goal = NEWS.filter(n => n[0] <= run).at(-1)[1] / 100; $('share').value = goal * 100; if (run > 18) run = null; }
+  shown += (goal - shown) * (1 - Math.exp(-6 * dt)); if (Math.abs(goal - shown) < .002) shown = goal;
+  full = goal === 1 && shown > .99 ? full ?? now : null;
+  const text = `${Math.round(goal * 100)} %`; if ($('much').textContent !== text) { $('much').textContent = text; says.forEach(s => s.textContent = text); }
+  live.forEach(c => still ? paint(c, 144, 1, null) : paint(c, 144, full ? 1 : shown, full ? (now - full) / 4 % 1 : null)); requestAnimationFrame(frame); }
+$('play').onclick = () => { run = 0; goal = shown = 0; full = null; };
+$('share').oninput = e => { run = null; goal = e.target.value / 100; };
+$('still').onclick = () => { still = !still; $('still').setAttribute('aria-pressed', still); };
+$('theme').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; C = COLORS[theme]; document.documentElement.dataset.theme = theme; $('theme').setAttribute('aria-pressed', theme === 'dark'); strip(); };
+$('still').setAttribute('aria-pressed', still); says.forEach(s => s.textContent = '0 %'); strip(); run = 0; requestAnimationFrame(frame);
+}</script></body></html>
