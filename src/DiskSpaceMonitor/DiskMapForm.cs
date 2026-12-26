@@ -30,6 +30,7 @@ internal sealed class DiskMapForm : Form
     private readonly Button adminButton = new() { Text = "Сканировать с правами администратора", AutoSize = true, Visible = false };
     private readonly Label crumb = new() { AutoSize = true, Padding = new Padding(8, 8, 0, 0), Font = new Font(SystemFonts.MessageBoxFont ?? DefaultFont, FontStyle.Bold) };
     private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Label stages = new() { Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0), AutoEllipsis = true };
     private readonly ProgressBar progressBar = new() { Dock = DockStyle.Right, Width = 160, Style = ProgressBarStyle.Marquee, Visible = false };
     private readonly Label notice = new() { Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0), BackColor = Color.FromArgb(255, 243, 205), ForeColor = Color.FromArgb(102, 77, 3), Visible = false, AutoEllipsis = true };
     private readonly TextBox nameBox = new() { ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = BarColor, ForeColor = Color.White, Dock = DockStyle.Top, Font = new Font("Segoe UI", 12.5f, FontStyle.Bold), Cursor = Cursors.Hand, TabStop = false };
@@ -78,7 +79,7 @@ internal sealed class DiskMapForm : Form
         tabs.TabPages.Add(contentsTab); tabs.TabPages.Add(typesTab);
         split.Panel1.Controls.Add(map);
         split.Panel2.Controls.Add(tabs);
-        Controls.Add(split); Controls.Add(pathBar); Controls.Add(notice); Controls.Add(statusRow); Controls.Add(toolbar);
+        Controls.Add(split); Controls.Add(pathBar); Controls.Add(notice); Controls.Add(statusRow); Controls.Add(stages); Controls.Add(toolbar);
 
         contents.Columns.AddRange(Col("Имя", 50), Col("Размер", 18), Col("%", 12), Col("Файлов", 20));
         types.Columns.AddRange(Col("", 6), Col("Тип", 34), Col("Размер", 22), Col("%", 14), Col("Файлов", 24));
@@ -306,6 +307,13 @@ internal sealed class DiskMapForm : Form
         var running = source.Running;
         scanButton.Enabled = !running;
         scanButton.Text = snapshot is null ? "Сканировать" : "Сканировать заново";
+        // Every disk has its own stage, also when another map is open.
+        stages.Text = string.Join("      ", sourceBox.Items.Cast<MapSource>().Select(s => $"{s.ShortName} {s.Reading.Text}"));
+        // With a known share the bar stands at it; otherwise it only says that work goes on.
+        var share = source.Reading.Share;
+        var style = share is null ? ProgressBarStyle.Marquee : ProgressBarStyle.Continuous;
+        if (progressBar.Style != style) progressBar.Style = style;
+        if (share is { } done) progressBar.Value = (int)(done * 100);
         progressBar.Visible = running;
         var lowRights = snapshot?.Elevated == false;
         adminButton.Visible = source.CanElevate && lowRights;

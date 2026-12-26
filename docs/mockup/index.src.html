@@ -12,7 +12,7 @@ button[aria-pressed=true],button.main{background:var(--accent);color:var(--on)}b
 .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}.bar>div{display:flex;flex-wrap:wrap;gap:2px 18px;padding-block:5px;align-items:center}.bar span{display:flex;flex-wrap:wrap;align-items:center}
 .win{border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px var(--shadow);overflow:hidden;margin-top:16px;background:var(--bg)}
 .win header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 12px;border-bottom:1px solid var(--line);font-weight:600}.win header canvas{flex:none}.win header .gap{flex:1}
-.choice{display:flex;background:var(--line);border-radius:9px;padding:3px;font-weight:400}.choice button{min-height:38px;border-radius:7px}.choice button[aria-pressed=true]{background:var(--raised);color:var(--ink);font-weight:600}
+.choice{display:flex;background:var(--line);border-radius:9px;padding:3px;font-weight:400}.choice button{min-height:38px;border-radius:7px}.disk{display:grid;gap:1px;text-align:left;min-width:168px;padding:5px 11px 6px;line-height:18px}.disk small{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.disk i{display:flex;justify-content:space-between;height:8px;visibility:hidden}.disk.run i{visibility:visible}.disk u{width:3px;border-radius:2px;background:var(--line)}.disk:not([aria-pressed=true]) u{background:var(--raised)}.disk u.on,.disk:not([aria-pressed=true]) u.on{background:var(--accent)}.choice button[aria-pressed=true]{background:var(--raised);color:var(--ink);font-weight:600}
 .stage{position:relative;height:500px}.stage canvas{width:100%;height:100%}
 .side{border-top:1px solid var(--line);padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:2px 10px}.side button{display:grid;grid-template-columns:1fr auto;gap:3px 8px;text-align:left;padding:5px 8px;min-height:44px;align-items:center;font-size:14px;line-height:19px}.side button:disabled{opacity:1}.side .wait{opacity:.5!important}.side button b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.side button i{grid-column:1/3;height:5px;display:flex;gap:1px}.side u{height:5px;border-radius:1px}.side em,.num{font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted)}
 .foot{border-top:1px solid var(--line);padding:9px 14px;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;min-height:62px}.foot div{flex:1 1 300px}.foot b,.foot small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.foot small{font:13px/18px Consolas,monospace;color:var(--muted)}
@@ -24,13 +24,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--accent)}
 .turns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:10px}.turns figure{margin:0;text-align:center;cursor:pointer}.turns canvas{margin:0 auto;max-width:100%;height:auto!important}
 .menu{background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:6px;max-width:320px;box-shadow:0 6px 24px var(--shadow)}.menu button{display:flex;width:100%;gap:12px;align-items:center;padding:0 10px;text-align:left}.menu header{display:flex;gap:10px;align-items:center;font-weight:600;padding:4px 6px}
 .load{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}.load>div{flex:1 1 200px}.load canvas{max-width:100%}.kind{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:5px 8px;font-size:14px;line-height:19px}.kind b{font-weight:400}.kind i{grid-column:1/3;height:4px;border-radius:2px}table{border-collapse:collapse;width:100%;margin-top:8px}td,th{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.scroll{overflow-x:auto}.scroll table{min-width:620px}
-@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:1fr 1fr}.turns{grid-template-columns:1fr 1fr}.bar{position:static}.stage{height:430px}}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:1fr 1fr}.turns{grid-template-columns:1fr 1fr}.bar{position:static}.stage{height:430px}.disk{min-width:0;flex:1}}
 </style></head><body>
 <div class="bar"><div><span id="speed"></span><span id="look"></span><span><button id="theme" aria-pressed="false">Тёмная тема</button><button id="still" aria-pressed="false">Без анимации</button></span></div></div>
 <main>
 <h1>Подсолнух показывает, чем занят диск</h1>
 <p>Карта: каждый прямоугольник – файл, площадь – его вес, цвет – вид. Нажмите «Проверить диск»: солнце пройдёт по диску, за ним вырастут подсолнухи, и каждый файл сомкнётся в свой прямоугольник. Файлы здесь выдуманные.</p>
-<section class="win" aria-label="Окно программы"><header><canvas id="sign"></canvas><span>Подсолнух</span><span class="gap"></span><span class="choice" id="disks"></span><button id="up" disabled>Назад</button><button class="main" id="scan">Проверить диск</button></header>
+<p>На кнопке каждого диска видно, на какой стадии его проверка, даже если открыт другой диск. «Без анимации» убирает движение, но не ход работы: прочитанные папки сразу встают на карту.</p>
+<section class="win" aria-label="Окно программы"><header><canvas id="sign"></canvas><span>Подсолнух</span><span class="gap"></span><span class="choice" id="disks"></span><button id="up" disabled>Назад</button><button id="scanall">Проверить все</button><button class="main" id="scan">Проверить диск</button></header>
 <div class="body"><div class="stage"><canvas id="stage" aria-label="Карта диска"></canvas></div><div class="side" id="side"></div></div>
 <div class="foot"><div><b id="name"></b><small id="path"></small></div><span class="num" id="size" aria-live="polite"></span></div></section>
 <div class="key"><b id="grain"></b><span id="key" style="display:contents"></span></div>
@@ -45,14 +46,15 @@ input[type=range]{width:100%;height:44px;accent-color:var(--accent)}
 <h2>Меню и обновление</h2><div class="two"><div><p>Наведите мышь на строку: значок соберётся в подсолнух, а его главная часть рассыплется на семечки.</p><div class="menu" id="menu"></div></div>
 <div><p>Семечки вырастают по спирали: сколько выросло, столько и скачано. Всё скачано – они высыпаются и ложатся в ящик.</p><div class="load"><canvas id="load"></canvas><div><h3 id="loadt"></h3><p class="num" id="loads" style="min-height:66px"></p><button class="main" id="get"></button><button id="cut">Оборвать связь</button></div></div></div></div>
 
-<h2>Что здесь двигается и почему</h2><div class="scroll"><table><tr><th>Что</th><th>Когда</th><th>Что это значит</th></tr>
-<tr><td>Вместо карты ложатся семечки</td><td>Проверка началась</td><td>Старые сведения больше не в счёт</td></tr>
-<tr><td>Солнце идёт по диску</td><td>Диск читается</td><td>Ширина карты – всё занятое место, поэтому место солнца и есть доля прочитанного</td></tr>
-<tr><td>За солнцем вырастают цветы</td><td>Папка прочитана</td><td>Каждый цветок стоит там, где будет его файл. Цвет – вид файла, оттенок отделяет соседа</td></tr>
-<tr><td>Лепестки раздвигаются и смыкаются</td><td>Диск прочитан</td><td>Цветы одного файла стали его прямоугольником. С места никто не уходит</td></tr>
-<tr><td>Семечки растут по спирали</td><td>Скачивается обновление</td><td>Сколько семечек выросло, столько и скачано. Нет связи – рост остановился, цветок посерел</td></tr>
-<tr><td>Семечки высыпаются в ящик</td><td>Скачано всё</td><td>Новая версия собрана и ждёт перезапуска</td></tr>
-<tr><td>Цветок поникает</td><td>Осталось меньше 30 ГБ</td><td>Ниже всего – при 8 ГБ. Тогда у значка появляется красная точка, мигания нет</td></tr></table></div>
+<h2>Что здесь двигается и почему</h2><div class="scroll"><table><tr><th>Что</th><th>Когда</th><th>Что это значит</th><th>Без анимации</th></tr>
+<tr><td>Вместо карты ложатся семечки</td><td>Проверка началась</td><td>Старые сведения больше не в счёт</td><td>Семечки лежат сразу</td></tr>
+<tr><td>Солнце идёт по диску</td><td>Диск читается</td><td>Ширина карты – всё занятое место, поэтому место солнца и есть доля прочитанного</td><td>Солнца нет. Прочитанные семечки желтеют, рядом процент и число файлов</td></tr>
+<tr><td>На кнопке диска прибавляются чёрточки</td><td>Этот диск читается</td><td>Стадия каждого диска видна, даже если открыт другой</td><td>То же самое</td></tr>
+<tr><td>За солнцем вырастают цветы</td><td>Папка прочитана</td><td>Каждый цветок стоит там, где будет его файл. Цвет – вид файла, оттенок отделяет соседа</td><td>Папка сразу встаёт на карту прямоугольниками</td></tr>
+<tr><td>Лепестки раздвигаются и смыкаются</td><td>Диск прочитан</td><td>Цветы одного файла стали его прямоугольником. С места никто не уходит</td><td>Прямоугольники уже стоят</td></tr>
+<tr><td>Семечки растут по спирали</td><td>Скачивается обновление</td><td>Сколько семечек выросло, столько и скачано. Нет связи – рост остановился, цветок посерел</td><td>Семечек прибавляется сразу помногу, рядом процент</td></tr>
+<tr><td>Семечки высыпаются в ящик</td><td>Скачано всё</td><td>Новая версия собрана и ждёт перезапуска</td><td>Ящик сразу полный</td></tr>
+<tr><td>Цветок поникает</td><td>Осталось меньше 30 ГБ</td><td>Ниже всего – при 8 ГБ. Тогда у значка появляется красная точка, мигания нет</td><td>Сразу стоит как надо</td></tr></table></div>
 <p class="note" style="margin-top:14px">Герой – семечки. Солнце на этой сцене второй герой, а в Деловом саду второго разрешает только автор. Пара цветов «Мёд» тоже новая.</p>
 </main>
 <script>/*DATA*/</script><script>/*RAYS*/</script>
@@ -120,9 +122,9 @@ const many = (n, name, ext, t, big, fall = .8) => Array.from({ length: n }, (_, 
 const wsl = () => P('Ubuntu', [P('home', [P('projects', [...many(6, 'сборка-', '.bin', 2, 5.2, .74), ...many(6, 'модуль-', '.py', 5, 1.3)]), P('модели', many(5, 'модель-', '.gguf', 2, 8.4, .72)), P('.cache', many(7, 'пакет-', '.whl', 1, 1.9))]), P('usr', many(7, 'lib-', '.so', 1, 2.1)), P('var', many(4, 'журнал-', '.log', 5, 1.4))]);
 const link = (n, up) => { n.up = up; n.c?.forEach(x => link(x, n)); return n; };
 const DISKS = [
-  { id: 'C:', total: 256, files: 959, root: P('C:', [P('Пользователи', [P('Видео', many(7, 'поездка-', '.mp4', 0, 15, .72)), P('Снимки', many(9, 'лето-', '.raw', 4, 3.6)), P('Загрузки', [...many(4, 'установщик-', '.exe', 1, 4.1), ...many(3, 'архив-', '.zip', 6, 3.2)])]), P('Program Files', [P('Редактор', many(6, 'часть-', '.dll', 1, 5.4)), P('Среда', many(7, 'набор-', '.dll', 1, 3.8)), ...many(3, 'помощник-', '.pak', 6, 2.4)]), P('Windows', many(10, 'система-', '.dll', 1, 5)), F('pagefile.sys', 14, 6), F('hiberfil.sys', 12.6, 6), F('не учтено: нет доступа', 5.4, 7)]) },
-  { id: 'D:', total: 512, files: 459, root: P('D:', [P('Игры', [P('Гонки', many(6, 'трасса-', '.pak', 3, 17, .7)), P('Острова', many(6, 'остров-', '.pak', 3, 11, .74))]), P('Фильмы', many(8, 'фильм-', '.mkv', 0, 14, .84)), Object.assign(wsl(), { shut: 1, t: 2, file: 'ext4.vhdx' }), P('Проекты', [...many(6, 'данные-', '.db', 2, 6), ...many(8, 'код-', '.cs', 5, 1.8)])]) },
-  { id: 'WSL', total: 256, files: 330, root: wsl() }];
+  { id: 'C:', when: 'сегодня', pace: 1, total: 256, files: 959, root: P('C:', [P('Пользователи', [P('Видео', many(7, 'поездка-', '.mp4', 0, 15, .72)), P('Снимки', many(9, 'лето-', '.raw', 4, 3.6)), P('Загрузки', [...many(4, 'установщик-', '.exe', 1, 4.1), ...many(3, 'архив-', '.zip', 6, 3.2)])]), P('Program Files', [P('Редактор', many(6, 'часть-', '.dll', 1, 5.4)), P('Среда', many(7, 'набор-', '.dll', 1, 3.8)), ...many(3, 'помощник-', '.pak', 6, 2.4)]), P('Windows', many(10, 'система-', '.dll', 1, 5)), F('pagefile.sys', 14, 6), F('hiberfil.sys', 12.6, 6), F('не учтено: нет доступа', 5.4, 7)]) },
+  { id: 'D:', when: 'вчера', pace: 1.35, total: 512, files: 459, root: P('D:', [P('Игры', [P('Гонки', many(6, 'трасса-', '.pak', 3, 17, .7)), P('Острова', many(6, 'остров-', '.pak', 3, 11, .74))]), P('Фильмы', many(8, 'фильм-', '.mkv', 0, 14, .84)), Object.assign(wsl(), { shut: 1, t: 2, file: 'ext4.vhdx' }), P('Проекты', [...many(6, 'данные-', '.db', 2, 6), ...many(8, 'код-', '.cs', 5, 1.8)])]) },
+  { id: 'WSL', when: '3 дня назад', pace: 1.8, total: 256, files: 330, root: wsl() }];
 DISKS.forEach(d => { link(d.root); d.used = d.root.s; });
 const gb = v => `${v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)} ГБ`, pathOf = n => { const a = []; for (; n; n = n.up) a.unshift(n.n); const w = a[0] === 'Ubuntu'; return w ? '/' + a.slice(1).join('/') : a.join('\\') + (a.length === 1 ? '\\' : ''); };
 
@@ -178,10 +180,28 @@ function crowd(g) { const paths = new Map(), core = new Map(), put = (m, k) => m
       for (let i = 0; i < N; i++) { const a = i * TAU / N + .2, vx = Math.cos(a), vy = Math.sin(a), d = (vx * ux + vy * uy) * flat, X = vx - ux * d, Y = vy - uy * d, edge = Math.max(0, Math.min((c.w - thick / 2) / Math.max(.01, Math.abs(vx)), (c.h - thick / 2) / Math.max(.01, Math.abs(vy)))), far = mix(R * .92, edge, e), near = mix(R * .56, 0, e); p.moveTo(x + ux * off * .6 + X * near, y + uy * off * .6 + Y * near); p.lineTo(x + X * far + .01, y + Y * far); }
       if (e < .6) { const q = put(core, Math.max(1.2, Math.round(r * .19 * (1 - e) * 2) / 2)); for (let i = 0; i < 5; i++) { const b = .15 * Math.sqrt(i) * R * (1 - e), a = i * GOLD, X = x + ux * off + Math.cos(a) * b, Y = y + uy * off + Math.sin(a) * b; q.moveTo(X - .01, Y); q.lineTo(X + .01, Y); } } },
     done() { g.lineCap = 'round'; for (const [k, p] of paths) { g.strokeStyle = k.slice(0, 7); g.lineWidth = +k.slice(7); g.stroke(p); } g.strokeStyle = C.seed; for (const [w, p] of core) { g.lineWidth = w; g.stroke(p); } } }; }
-function check() { if (S.mode === 'scan') return; S.node = S.disk.root; relayout(); S.hover = null; if (still) { S.mode = 'map'; aside(); return; } plantField(); S.mode = 'scan'; S.t = 0; aside(); }
+const TICK = .5, LAST = T.sow + T.read + T.rest + T.join; // without animation the picture changes twice a second at most
+// How far a disk's check has got. The same number goes to the map, to the words and to the disk's button.
+const shareOf = d => reading((still ? Math.floor(d.run / TICK) * TICK : d.run) - T.sow);
+function watch() { S.node = S.disk.root; relayout(); S.hover = null; plantField(); S.mode = 'scan'; aside(); }
+function check(d = S.disk) { if (d.run != null) return; d.run = 0; if (d === S.disk) watch(); else stages(); }
+// Every disk goes on by itself, whichever one is open.
+function advance(dt) { for (const d of DISKS) { if (d.run == null) continue; d.run += dt * (d.run < T.sow + T.read ? d.pace : 1); if (d.run < (still ? T.sow + T.read + TICK : LAST)) continue; d.run = null; d.when = 'только что'; if (d === S.disk) { S.mode = 'map'; S.t = still ? 9 : 0; aside(); } } stages(); }
+const MARKS = 12;
+function stages() { [...$('disks').children].forEach((b, i) => { const d = DISKS[i], run = d.run != null, p = run ? shareOf(d) : 1, text = !run ? `проверен ${d.when}` : p < 1 ? `${Math.floor(p * 100)} %, ${Math.round(d.files * p)} тыс. файлов` : 'прочитан'; b.classList.toggle('run', run); if (b.children[1].textContent !== text) b.children[1].textContent = text; [...b.children[2].children].forEach((u, k) => u.classList.toggle('on', p * MARKS >= k + 1)); });
+  const idle = DISKS.filter(d => d.run == null); $('scanall').disabled = !idle.length; }
+const progressWords = (p, top, path, before) => { const d = S.disk; $('name').textContent = before ? `Проверяю ${d.id}` : p < 1 ? `Читаю: ${top.n}` : 'Диск прочитан'; $('path').textContent = before || p >= 1 ? '' : path; $('size').textContent = `${Math.floor(p * 100)} % · ${Math.round(d.files * p)} тыс. файлов · ${gb(p * d.used)} из ${gb(d.used)}`; };
+// No animation: a folder stands on the map as soon as it has been read. Inside the folder being read seeds only change colour.
+function drawStill(g) {
+  const F = S.F, [X, , W] = full(), p = shareOf(S.disk), front = X + W * p, root = S.disk.root.c, folders = root.filter(n => n.c), slab = n => F.map.leaves.get(n) ?? F.map.folders.find(f => f.n === n).r, ends = folders.map(n => { const r = slab(n); return r[0] + r[2]; }), done = folders.filter((n, i) => ends[i] <= front + .5), edge = p >= 1 ? 1 / 0 : done.length ? ends[done.length - 1] : X;
+  const top = n => { while (n.up?.up) n = n.up; return n; }, ready = n => p >= 1 || done.includes(top(n)), map = { leaves: new Map([...F.map.leaves].filter(([n]) => ready(n))), folders: F.map.folders.filter(f => ready(f.n)) };
+  blocks(g, map); labels(g, map, 1); const read = new Path2D(), wait = new Path2D(), h = F.step * .2;
+  for (const [x, y] of F.seeds) if (x > edge + 2) { const q = x <= front ? read : wait; q.moveTo(x, y - h); q.lineTo(x, y + h); } g.lineWidth = Math.max(2, F.step * .16); g.strokeStyle = C.seed; g.globalAlpha = .3; g.stroke(wait); g.globalAlpha = 1; g.strokeStyle = C.first; g.stroke(read);
+  for (const u of F.units) u.got = leavesOf(u.n).reduce((a, l) => a + readOf(l, front), 0);
+  const now = folders[done.length] ?? { n: 'файлы в корне диска', up: S.disk.root }; progressWords(p, now, now.c ? pathOf(now) : pathOf(S.disk.root), S.disk.run < T.sow); sideLive(); }
 const readOf = (n, front) => { const r = S.F.map.leaves.get(n); return n.s * clamp((front - r[0]) / r[2]); };
 function drawField(g, dt) {
-  const F = S.F, { t } = S, [X, , W] = full(), p = reading(t - T.sow), front = X + W * p, end = T.sow + T.read + T.rest, e = smooth((t - end) / T.join), sown = t < T.sow, start = smooth(t / T.sow), sy = 22, wave = F.step * 3.5;
+  const F = S.F, t = S.disk.run, [X, , W] = full(), p = shareOf(S.disk), front = X + W * p, end = T.sow + T.read + T.rest, e = smooth((t - end) / T.join), sown = t < T.sow, start = smooth(t / T.sow), sy = 22, wave = F.step * 3.5;
   if (sown) { g.globalAlpha = 1 - start; blocks(g); labels(g, S.map, 1 - start); g.globalAlpha = 1; }
   if (p < 1) { const path = new Path2D(), h = F.step * .11; for (const [x, y] of F.seeds) if (x > front) { path.moveTo(x, y - h); path.lineTo(x, y + h); } g.strokeStyle = C.seed; g.lineWidth = Math.max(1.2, F.step * .09); g.globalAlpha = start; g.stroke(path); g.globalAlpha = 1; }
   const plants = crowd(g); if (e < 1) for (const c of F.cells) { const age = front - c.x + (p >= 1 ? (t - T.sow - T.read) * 400 : 0); if (age <= 0) continue; const col = shade(c.leaf), hot = Math.max(0, Math.round((1 - age / (wave * 1.6)) * 4) / 4); plants.flower(c, .25 + .75 * smooth(age / wave), e, front, sy, hot ? hex(col, C.sun, hot * .7) : col); } plants.done();
@@ -189,26 +209,26 @@ function drawField(g, dt) {
   for (const f of F.map.folders) if (f.title) { const a = smooth((front - f.r[0] - 30) / 60); if (a > 0) folderName(g, f, a); }
   const up = sown ? start : 1 - smooth((t - T.sow - T.read) / T.rest); if (up > 0) { const x = clamp(front, 26, S.W - 26); g.globalAlpha = up * .9; dot(g, x, sy, 23, C.bg); g.globalAlpha = 1; sun(g, x, sy, 11, up, now * .6); }
   for (const u of F.units) u.got = sown ? 0 : leavesOf(u.n).reduce((a, l) => a + readOf(l, front), 0);
-  const l = F.cells.reduce((a, c) => Math.abs(c.x - front) < Math.abs(a.x - front) ? c : a).leaf; let top = l; while (top.up?.up) top = top.up; $('name').textContent = sown ? `Проверяю ${S.disk.id}` : p < 1 ? `Читаю: ${top.n}` : 'Диск прочитан'; $('path').textContent = sown || p >= 1 ? '' : pathOf(l); $('size').textContent = `${Math.round(S.disk.files * p)} тыс. файлов · ${gb(p * S.disk.used)} из ${gb(S.disk.used)}`;
-  sideLive(); if (t >= end + T.join) { S.mode = 'map'; S.t = 0; aside(); } }
+  const l = F.cells.reduce((a, c) => Math.abs(c.x - front) < Math.abs(a.x - front) ? c : a).leaf; let top = l; while (top.up?.up) top = top.up; progressWords(p, top, pathOf(l), sown);
+  sideLive(); }
 // The list of folders: a bar shows kinds of files, and grows while the disk is being read.
-function sideLive() { const scan = S.mode === 'scan', units = scan ? S.F.units : (S.node.c ?? []).map(n => ({ n, s: n.s })), max = Math.max(...units.map(u => u.s)), front = scan ? full()[0] + full()[2] * reading(S.t - T.sow) : 0; units.forEach((u, i) => { const b = $('side').children[i]; if (!b) return; const got = scan ? u.got ?? 0 : u.s; b.children[1].textContent = got ? gb(got) : 'ждёт'; b.classList.toggle('wait', !got); const kinds = new Map(); for (const l of leavesOf(u.n)) { const s = scan ? readOf(l, front) : l.s; if (s > 0) kinds.set(l.t, (kinds.get(l.t) ?? 0) + s); } b.children[2].innerHTML = [...kinds].sort((a, c) => c[1] - a[1]).map(([k, s]) => `<u style="width:${s / max * 100}%;background:${colorOf({ t: k })}"></u>`).join(''); }); }
+function sideLive() { const scan = S.mode === 'scan', units = scan ? S.F.units : (S.node.c ?? []).map(n => ({ n, s: n.s })), max = Math.max(...units.map(u => u.s)), front = scan ? full()[0] + full()[2] * shareOf(S.disk) : 0; units.forEach((u, i) => { const b = $('side').children[i]; if (!b) return; const got = scan ? u.got ?? 0 : u.s; b.children[1].textContent = got ? gb(got) : 'ждёт'; b.classList.toggle('wait', !got); const kinds = new Map(); for (const l of leavesOf(u.n)) { const s = scan ? readOf(l, front) : l.s; if (s > 0) kinds.set(l.t, (kinds.get(l.t) ?? 0) + s); } b.children[2].innerHTML = [...kinds].sort((a, c) => c[1] - a[1]).map(([k, s]) => `<u style="width:${s / max * 100}%;background:${colorOf({ t: k })}"></u>`).join(''); }); }
 
-function blocks(g) { for (const [n, r] of S.map.leaves) { block(g, r, shade(n)); if (n.shut) { g.save(); g.globalAlpha *= .55; const k = 34, m = Math.min(r[2], r[3]) * .3; for (let i = 0; i < k; i++) { const [x, y] = seedAt(i, k); dash(g, r[0] + r[2] / 2 + x * 2 * m, r[1] + r[3] / 2 + 12 + y * 2 * m, i * GOLD - Math.PI / 2, m * .07, m * .09, '#fff'); } g.restore(); } } }
+function blocks(g, map = S.map) { for (const [n, r] of map.leaves) { block(g, r, shade(n)); if (n.shut) { g.save(); g.globalAlpha *= .55; const k = 34, m = Math.min(r[2], r[3]) * .3; for (let i = 0; i < k; i++) { const [x, y] = seedAt(i, k); dash(g, r[0] + r[2] / 2 + x * 2 * m, r[1] + r[3] / 2 + 12 + y * 2 * m, i * GOLD - Math.PI / 2, m * .07, m * .09, '#fff'); } g.restore(); } } }
 function drawStage(dt) {
   const box = $('stage').parentElement.getBoundingClientRect(); if (box.width !== S.W || box.height !== S.H) { S.W = box.width; S.H = box.height; relayout(); if (S.mode === 'zoom') S.mode = 'map'; plantField(); if (S.mode !== 'scan') aside(); }
-  const g = fit($('stage'), S.W, S.H); if (S.mode === 'scan') return drawField(g, dt);
+  const g = fit($('stage'), S.W, S.H); if (S.mode === 'scan') return still ? drawStill(g) : drawField(g, dt);
   if (S.mode === 'zoom') { const p = smooth(S.t / .6); g.save(); g.beginPath(); g.rect(5, 5, S.W - 10, S.H - 10); g.clip(); for (const i of S.items) block(g, lerpR(i.a, i.b, p), i.c0 ? hex(i.c0, shade(i.n), p) : shade(i.n)); g.restore(); labels(g, S.map, smooth((S.t - .5) / .25)); if (S.t > .75) S.mode = 'map'; return; }
   blocks(g);
   labels(g, S.map, smooth(S.t / .25)); const h = S.hover && (S.map.leaves.get(S.hover) ?? S.map.folders.find(f => f.n === S.hover)?.r); if (h) { g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.roundRect(h[0] + 1, h[1] + 1, h[2] - 2, h[3] - 2, 3); g.stroke(); } }
 function foot() { const n = S.hover ?? S.node; if (S.mode === 'scan') return; $('name').textContent = n.n; $('path').textContent = n.shut && n !== S.node ? 'D:\\wsl\\Ubuntu\\ext4.vhdx' : pathOf(n); if (S.mode !== 'scan') $('size').textContent = n === S.disk.root ? `Занято ${gb(S.disk.used)} из ${S.disk.total}` : gb(n.s); }
-function aside() { const busy = S.mode === 'scan'; $('up').disabled = busy || S.node === S.disk.root; $('scan').disabled = busy; $('scan').textContent = busy ? 'Проверяю…' : 'Проверить диск'; [...$('disks').children].forEach((b, i) => { b.setAttribute('aria-pressed', DISKS[i] === S.disk); b.disabled = busy; });
+function aside() { const busy = S.mode === 'scan'; $('up').disabled = busy || S.node === S.disk.root; $('scan').disabled = busy; $('scan').textContent = busy ? 'Проверяю…' : 'Проверить диск'; [...$('disks').children].forEach((b, i) => { b.setAttribute('aria-pressed', DISKS[i] === S.disk); }); stages();
   const kids = S.node.c;
   $('side').innerHTML = kids.map(k => `<button><b>${k.n}</b><em></em><i></i></button>`).join(''); [...$('side').children].forEach((b, i) => { b.disabled = busy; b.onclick = () => kids[i].c && show(kids[i]); b.onmouseenter = b.onfocus = () => { if (S.mode !== 'map') return; S.hover = kids[i]; foot(); }; b.onmouseleave = b.onblur = () => { S.hover = null; foot(); }; }); sideLive(); foot(); }
 const hit = e => { if (S.mode !== 'map') return null; const b = $('stage').getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; for (const [n, r] of S.map.leaves) if (x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]) return n; return S.map.folders.findLast(f => x >= f.r[0] && x < f.r[0] + f.r[2] && y >= f.r[1] && y < f.r[1] + f.r[3])?.n ?? null; };
 $('stage').onmousemove = e => { const n = hit(e); if (n !== S.hover) { S.hover = n; foot(); } $('stage').style.cursor = n ? 'pointer' : ''; }; $('stage').onmouseleave = () => { S.hover = null; foot(); };
-$('stage').onclick = e => { let n = hit(e); while (n && n.up !== S.node) n = n.up; if (n?.c) show(n); }; $('up').onclick = () => S.node.up && show(S.node.up); $('scan').onclick = check;
-DISKS.forEach(d => { const b = document.createElement('button'); b.textContent = d.id; b.onclick = () => { if (d === S.disk) return; S.disk = d; show(d.root); }; $('disks').append(b); });
+$('stage').onclick = e => { let n = hit(e); while (n && n.up !== S.node) n = n.up; if (n?.c) show(n); }; $('up').onclick = () => S.node.up && show(S.node.up); $('scan').onclick = () => check(); $('scanall').onclick = () => DISKS.forEach(d => check(d));
+DISKS.forEach(d => { const b = document.createElement('button'); b.className = 'disk'; b.innerHTML = `<b>${d.id}</b><small></small><i>${'<u></u>'.repeat(MARKS)}</i>`; b.onclick = () => { if (d === S.disk) return; S.disk = d; d.run != null ? watch() : show(d.root); }; $('disks').append(b); });
 
 
 
@@ -249,19 +269,19 @@ const MB = 46, KERNELS = 144, U = { s: 'found', t: 0, p: 0, gray: 0 }, go = s =>
 const BOX = { x: 48, y: 250, w: 164, h: 46, cols: 24 }, FR = 92, FX = 130, FY = 100;
 // Lower seeds fall first and take the lower rows; inside a row they keep their order, so nobody crosses anybody.
 const SLOT = (() => { const at = Array.from({ length: KERNELS }, (_, k) => ({ k, p: seedAt(k, KERNELS) })).sort((a, b) => b.p[1] - a.p[1]), res = []; for (let r = 0; r * BOX.cols < KERNELS; r++) at.slice(r * BOX.cols, (r + 1) * BOX.cols).sort((a, b) => a.p[0] - b.p[0]).forEach(({ k }, i) => res[k] = { x: BOX.x + 9 + i * (BOX.w - 18) / (BOX.cols - 1), y: BOX.y + BOX.h - 7 - r * 6, wait: .55 + r * .2 + (i * 7 % BOX.cols) / BOX.cols * .2 }); return res; })();
-$('get').onclick = () => { if (U.s === 'found') { U.p = still ? 1 : 0; go(still ? 'ready' : 'grow'); } else if (U.s === 'lost') go('grow'); else if (U.s === 'ready') go('fresh'); else { U.p = 0; go('found'); } }; $('cut').onclick = () => go('lost');
+$('get').onclick = () => { if (U.s === 'found') { U.p = 0; go('grow'); } else if (U.s === 'lost') go('grow'); else if (U.s === 'ready') go('fresh'); else { U.p = 0; go('found'); } }; $('cut').onclick = () => go('lost');
 function drawLoad(dt) {
-  U.t += dt; if (U.s === 'grow') { U.p = Math.min(1, U.p + dt / 8 * (1 + .6 * Math.sin(U.t * 1.7))); if (U.p >= 1) go('ready'); } U.gray = mix(U.gray, U.s === 'lost' ? .8 : 0, 1 - Math.exp(-dt * 4));
-  const g = fit($('load'), 260, 306), see = view({}), on = U.p * (KERNELS + 5), step = .5 / Math.sqrt(KERNELS), out = U.s === 'ready', t = still ? 9 : U.t, shake = out && t < 1.7 ? Math.sin(t * 34) * Math.sin(Math.PI * t / 1.7) : 0;
+  U.t += dt; if (U.s === 'grow') { U.p = Math.min(1, U.p + dt / 8 * (1 + .6 * Math.sin(U.t * 1.7))); if (U.p >= 1) go('ready'); } U.gray = mix(U.gray, U.s === 'lost' ? .8 : 0, still ? 1 : 1 - Math.exp(-dt * 4));
+  const g = fit($('load'), 260, 306), see = view({}), P = still ? Math.floor(U.p * 16) / 16 : U.p, on = P * (KERNELS + 5), step = .5 / Math.sqrt(KERNELS), out = U.s === 'ready', t = still ? 9 : U.t, shake = out && t < 1.7 ? Math.sin(t * 34) * Math.sin(Math.PI * t / 1.7) : 0;
   plant(g, FX + shake * 2, FY, FR, { seeds: false, gray: U.gray, wind: a => shake * .05 }, C, 1.6);
   g.fillStyle = C.bg; g.fillRect(BOX.x, BOX.y, BOX.w, BOX.h); // the box stands in front of the stem
-  for (let k = 0; k < KERNELS; k++) { const [a, b] = see(seedAt(k, KERNELS)), f = smooth((on - k) / 5), lit = f > 0 && f < 1 ? 1 - f : 0, x = FX + a * FR + shake * 2, y = FY + b * FR, turn = k * GOLD - Math.PI / 2;
+  for (let k = 0; k < KERNELS; k++) { const [a, b] = see(seedAt(k, KERNELS)), f = still ? +(on > k) : smooth((on - k) / 5), lit = f > 0 && f < 1 ? 1 - f : 0, x = FX + a * FR + shake * 2, y = FY + b * FR, turn = k * GOLD - Math.PI / 2;
     if (f < 1 || out) { g.globalAlpha = .28 * (out ? 1 : 1 - f); dash(g, x, y, turn, step * FR * .12, step * FR * .22, C.seed); g.globalAlpha = 1; } if (f <= 0) continue;
     const s = SLOT[k], need = Math.sqrt((s.y - y) / 420), q = out ? clamp((t - s.wait) / need) : 0, flat = turn - Math.round(turn / Math.PI) * Math.PI;
     dash(g, mix(x, s.x, smooth(q)), mix(y, s.y, q * q), q ? flat * (1 - q) : turn, mix(step * FR * .62 * f, 2, q), mix(step * FR * .66 * f, 2.7, q), hex(hex(C.seed, C.sun, lit), C.muted, U.gray)); }
   // The box is three rows of slats and two posts, all of them strokes.
   const wood = hex(C.second, C.muted, U.gray); for (const x of [BOX.x, BOX.x + BOX.w]) line(g, [[x, BOX.y - 2], [x, BOX.y + BOX.h / 2], [x, BOX.y + BOX.h + 4]], 3.4, wood); for (const d of [0, 4]) line(g, [[BOX.x + 7, BOX.y + BOX.h + d], [BOX.x + BOX.w / 2, BOX.y + BOX.h + d], [BOX.x + BOX.w - 7, BOX.y + BOX.h + d]], 1.8, wood);
-  const mb = Math.round(MB * U.p), W = { found: ['Вышла версия 2.1', `${MB} МБ`, 'Скачать'], grow: ['Скачиваю версию 2.1', `${mb} из ${MB} МБ`, 'Скачать'], lost: ['Нет связи', `Скачано ${mb} из ${MB} МБ. Продолжу с этого места`, 'Продолжить'], ready: ['Версия 2.1 готова', 'Программа закроется и откроется уже новой', 'Перезапустить'], fresh: ['Стоит версия 2.1', 'Новее пока нет', 'Показать ещё раз'] }[U.s];
+  const mb = Math.round(MB * P), W = { found: ['Вышла версия 2.1', `${MB} МБ`, 'Скачать'], grow: ['Скачиваю версию 2.1', `${Math.floor(P * 100)} % · ${mb} из ${MB} МБ`, 'Скачать'], lost: ['Нет связи', `Скачано ${mb} из ${MB} МБ. Продолжу с этого места`, 'Продолжить'], ready: ['Версия 2.1 готова', 'Программа закроется и откроется уже новой', 'Перезапустить'], fresh: ['Стоит версия 2.1', 'Новее пока нет', 'Показать ещё раз'] }[U.s];
   if ($('loadt').textContent !== W[0]) $('loadt').textContent = W[0]; $('loads').textContent = W[1]; $('get').textContent = W[2]; $('get').disabled = U.s === 'grow'; $('cut').style.visibility = U.s === 'grow' ? 'visible' : 'hidden'; }
 
 // ---------- controls and frames ----------
@@ -269,12 +289,12 @@ const group = (id, list, set) => list.forEach(([t, v], i) => { const b = documen
 group('speed', [['Как есть', 1], ['Медленно', .4], ['Очень медленно', .15]], v => speed = v); group('look', [['Линий меньше', .65], ['Как задумано', 1], ['Линий больше', 1.6]], v => dense = v); [...$('look').children].forEach((b, i) => b.setAttribute('aria-pressed', i === 1));
 const key = () => $('key').innerHTML = [...TYPES.map((t, i) => [t, C.types[i]]), ['Прочее', C.other], ['Не учтено', C.none]].map(([t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
 const setTheme = v => { theme = v; C = COLORS[v]; document.documentElement.dataset.theme = v; $('theme').setAttribute('aria-pressed', v === 'dark'); key(); }; $('theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
-$('still').setAttribute('aria-pressed', still); $('still').onclick = () => { still = !still; $('still').setAttribute('aria-pressed', still); if (still && S.mode !== 'map') { S.mode = 'map'; aside(); } };
+$('still').setAttribute('aria-pressed', still); $('still').onclick = () => { still = !still; $('still').setAttribute('aria-pressed', still); if (still && S.mode === 'zoom') { S.mode = 'map'; aside(); } };
 own($('sign'), 40); let signK = 0, signS = 0, signOn = 0, signI = 0; $('sign').onmouseenter = () => { signOn = 1; }; $('sign').onmouseleave = () => signOn = 0;
 const eye = new IntersectionObserver(l => l.forEach(e => e.target.inView = e.isIntersecting), { rootMargin: '120px' }), seen = c => c.inView ?? true; [...TURNS.map(x => x.c), $('menu'), $('load'), $('mood')].forEach(c => eye.observe(c));
 let last = 0, hold = false;
 function frame(dt) {
-  now += still ? 0 : dt; S.t += dt; drawStage(dt);
+  now += still ? 0 : dt; S.t += dt; advance(dt); drawStage(dt);
   signK = clamp(signK + (signOn && !still ? dt : -dt) / .6); if (signK > 0) { signS += dt; } else { if (signS > 0) signI++; signS = 0; } const list = [0, 2, 3], live = TURNS[list[(signI + Math.floor(signS / sec('header-life'))) % 3]].o(signS % sec('header-life'), smooth(signK));
   const low = S.disk.total - S.disk.used; sign($('sign'), 40, { fill: S.disk.used / S.disk.total, mood: moodOf(low), ...live });
   menuK = clamp(menuK + (menuOn && !still ? dt : -dt) / .6); menuS = menuK > 0 ? menuS + dt : 0; sign(menuSign, 34, { fill: .8, ...TURNS[2].o(menuS, smooth(menuK)) });

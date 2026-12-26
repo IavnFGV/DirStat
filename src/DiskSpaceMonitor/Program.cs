@@ -136,7 +136,7 @@ internal sealed class MonitorContext : ApplicationContext
         foreach (var alert in state.Alerts) ShowWarning(alert);
         if (statusForm.Visible) UpdateStatusForm();
         if (force && statusForm.Visible) statusForm.Activate();
-        wslMapSource?.Update(state.Wsl?.TreeScan);
+        wslMapSource?.Update(state.Wsl?.TreeScan, state.Wsl?.UsedGiB ?? 0);
         UpdateAnalysisItem();
     }
 
@@ -208,7 +208,7 @@ internal sealed class MonitorContext : ApplicationContext
                 sources.Add(new WindowsMapSource(drive.Name, dataDirectory, logger));
             mapForm = new DiskMapForm(sources);
         }
-        wslMapSource?.Update(monitor.State.Wsl?.TreeScan);
+        wslMapSource?.Update(monitor.State.Wsl?.TreeScan, monitor.State.Wsl?.UsedGiB ?? 0);
         mapForm.Show();
         if (mapForm.WindowState == FormWindowState.Minimized) mapForm.WindowState = FormWindowState.Normal;
         mapForm.Activate();
