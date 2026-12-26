@@ -29,6 +29,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private AgentState? agentWas;
     private (string, PlantPose, bool)? near;
     private string? found;
+    private MapSource? asking;
     private bool closing, pretended, told;
 
     internal AppSettings Settings { get; private set; } = new();
@@ -214,7 +215,13 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (disk.Running || reading.ContainsKey(disk)) return;
         reading[disk] = (Stopwatch.GetTimestamp(), admin.Contains(disk));
         services.Log("disk_read_start", null, ("admin", admin.Contains(disk)), ("wsl", disk is WslMapSource));
-        try { disk.StartScan(admin.Contains(disk)); }
+        try
+        {
+            // Windows asks for the rights here and answers other events meanwhile: until then the reading has not begun, so it has not ended either.
+            asking = disk;
+            disk.StartScan(admin.Contains(disk));
+            reading[disk] = (Stopwatch.GetTimestamp(), admin.Contains(disk));
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             reading.Remove(disk);
@@ -222,6 +229,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             Say(Speech.Text("map.failed"), Speech.Text("map.failed-more"));
             return;
         }
+        finally { asking = null; }
         watch.Start();
         Read?.Invoke();
     }
@@ -230,7 +238,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     {
         if (closing) return;
         if (wslDisk != null && agent != null && reading.ContainsKey(wslDisk)) wslDisk.Update(agent.Read()?.TreeScan, State.Wsl?.UsedGiB ?? 0);
-        foreach (var disk in reading.Keys.Where(disk => !disk.Running).ToArray())
+        foreach (var disk in reading.Keys.Where(disk => disk != asking && !disk.Running).ToArray())
         {
             var (since, rights) = reading[disk];
             reading.Remove(disk);
@@ -279,6 +287,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (Theme == null)
         {
             Prepare();
+            watch.Tick += (_, _) => Look();
             services.Checked += Fill;
             Tell();
             Speech.Changed += Tell;

@@ -28,11 +28,13 @@ internal sealed class MapView : FrameworkElement
     private DiskTreeNode? node, hovered;
     private IReadOnlyList<string>? order;
     private IReadOnlyList<DiskTreeNode> finished = [];
+    private IReadOnlyList<long> kinds = [];
     private long used;
     private double share, shown, began, last, changed = double.NegativeInfinity;
     private (Box Whole, Box Part, bool Deeper)? zoom;
     private bool running;
-    private int planted;
+    private int planted, up;
+    private MapLayout? known;
 
     internal MapView()
     {
@@ -58,6 +60,8 @@ internal sealed class MapView : FrameworkElement
 
     internal bool Reading => scene is Scene.Reading;
     internal long Frames { get; private set; }
+    /// <summary>Flowers on the field now.</summary>
+    internal int Flowers => this.field?.Up ?? 0;
 
     protected override int VisualChildrenCount => layers.Count;
     protected override Visual GetVisualChild(int index) => layers[index];
@@ -141,7 +145,7 @@ internal sealed class MapView : FrameworkElement
     internal void Watch()
     {
         DropField();
-        (scene, node, order, finished, share, shown, zoom) = (Scene.Reading, null, null, [], 0, 0, null);
+        (scene, node, order, finished, kinds, share, shown, zoom) = (Scene.Reading, null, null, [], [], 0, 0, null);
         Point(null);
         if (map != null && Animations.Allowed) Swap();
         else using (before.RenderOpen()) { }
@@ -154,9 +158,10 @@ internal sealed class MapView : FrameworkElement
     }
 
     /// <summary>How far the disk has got.</summary>
-    internal void Tell(double share, long used, IReadOnlyList<DiskTreeNode> finished)
+    internal void Tell(double share, long used, IReadOnlyList<DiskTreeNode> finished, IReadOnlyList<long> kinds)
     {
         if (scene != Scene.Reading) return;
+        this.kinds = kinds;
         (this.share, this.used, this.finished) = (Math.Max(this.share, share), used, finished);
         if (!Animations.Allowed) Step(true);
         Want();
@@ -176,9 +181,9 @@ internal sealed class MapView : FrameworkElement
         blocks.CacheMode = names.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).PixelsPerDip);
         (blocks.Opacity, names.Opacity, blocks.Transform, before.Opacity) = (.004, .004, null, 0);
         DrawMap();
-        // The tree is a little finer than its parts were: from here on the flowers stand by it.
-        field.PlantAll(MapLayout.Of(tree, Bounds, field.Least, order), Animations.Now);
-        began = Math.Max(field.Ready, Animations.Now) + Seconds("lap-fade");
+        field.Tell(kinds);
+        field.Finish(MapLayout.Of(tree, Bounds, field.Least, order), map, Animations.Now);
+        began = Math.Max(field.Ready, Animations.Now) + Seconds("morph"); // The whole field stands for a moment: it is worth a look.
         Want();
     }
 
@@ -194,7 +199,7 @@ internal sealed class MapView : FrameworkElement
     private void StartField()
     {
         if (ActualWidth < 1) return;
-        (field, planted) = (new(Bounds, colours, VisualTreeHelper.GetDpi(this).PixelsPerDip), 0);
+        (field, planted, up, known) = (new(Bounds, colours, VisualTreeHelper.GetDpi(this).PixelsPerDip), 0, 0, null);
         layers.Insert(2, field.Whole); // Over the blocks, under the names.
     }
 
@@ -361,14 +366,17 @@ internal sealed class MapView : FrameworkElement
         if (scene == Scene.Reading)
         {
             // The news come in steps, the sun goes evenly.
-            shown = all && last == 0 ? share : RaySignShape.Mix(shown, share, 1 - Math.Exp(-2.5 * Math.Clamp(now - last, 0, .1)));
+            shown = all && last == 0 ? share : RaySignShape.Mix(shown, share, 1 - Math.Exp(-1.5 * Math.Clamp(now - last, 0, .1)));
             var start = Math.Clamp((now - began) / Seconds("hover"), 0, 1);
             before.Opacity = 1 - start;
             field.Whole.Opacity = start;
-            if (planted != finished.Count) field.Plant(MapLayout.OfReading(finished, used, Bounds, field.Least), now);
-            planted = finished.Count;
-            // A folder is ready only when its share has been read, so the sun is never behind its flowers for long.
+            field.Tell(kinds);
             field.Draw(shown, 0, start, now);
+            // The sun may still be on its way over a ready folder, so its colours are told until it has passed.
+            if (planted == finished.Count && field.Up == up) return;
+            if (known == null || planted != finished.Count) known = MapLayout.OfReading(finished, used, Bounds, field.Least);
+            (planted, up) = (finished.Count, field.Up);
+            field.Know(known, now);
             return;
         }
         shown = RaySignShape.Mix(shown, 1, 1 - Math.Exp(-5 * Math.Clamp(now - last, 0, .1)));
@@ -377,7 +385,7 @@ internal sealed class MapView : FrameworkElement
         before.Opacity = 0;
         field.Whole.Opacity = 1;
         field.Draw(shown, MotionEase.At("hero-run", closed), 1 - Math.Clamp((shown - .97) / .025, 0, 1), now);
-        // The petals have filled the blocks by themselves. The real ones come over them only to make the corners even.
+        // The petals have uncovered the blocks by themselves. The real ones come over them only to make the corners even.
         blocks.Opacity = Math.Clamp((closed - .9) / .1, .004, 1);
         names.Opacity = Math.Clamp((closed - .8) / .2, .004, 1);
     }

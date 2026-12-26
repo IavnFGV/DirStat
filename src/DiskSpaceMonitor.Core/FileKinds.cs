@@ -27,6 +27,7 @@ public static class FileKinds
     /// <summary>For a folder: the kind that takes most of it.</summary>
     public static FileKind Of(DiskTreeNode node)
     {
+        if (node.Group is { } group) return group;
         if (node.Kind == "u") return FileKind.Unseen;
         if (node.IsDirectory)
         {
@@ -41,18 +42,26 @@ public static class FileKinds
     {
         if (node.KindSums is { } known) return known;
         var sums = new long[Count];
+        if (node.Group is { } group)
+        {
+            sums[(int)group] = node.Size;
+            return node.KindSums = sums;
+        }
         var game = InGame(node);
         var stack = new Stack<(DiskTreeNode Node, bool Game)>();
         stack.Push((node, game));
         while (stack.TryPop(out var next))
         {
             var (one, inGame) = next;
-            if (one.Kind == "u") sums[(int)FileKind.Unseen] += one.Size;
+            if (one.Group is { } own) sums[(int)own] += one.Size;
+            else if (one.Kind == "u") sums[(int)FileKind.Unseen] += one.Size;
             else if (one.Children.Count == 0) sums[(int)(inGame ? FileKind.Game : OfType(one.Extension))] += one.Size;
             else foreach (var child in one.Children) stack.Push((child, inGame || child.IsDirectory && GameFolders.Contains(child.Name)));
         }
         return node.KindSums = sums;
     }
+
+    internal static bool IsGames(DiskTreeNode folder) => folder.IsDirectory && GameFolders.Contains(folder.Name);
 
     private static bool InGame(DiskTreeNode node)
     {

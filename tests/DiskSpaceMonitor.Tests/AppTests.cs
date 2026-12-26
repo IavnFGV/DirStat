@@ -132,6 +132,38 @@ internal static class AppTests
         }
     }
 
+    /// <summary>A disk for which Windows first asks for the rights: other events are answered meanwhile.</summary>
+    private sealed class Asked : MapSource
+    {
+        private DateTime until;
+        public override string ShortName => "Q:";
+        public override string CachePath => "";
+        public override bool Running => DateTime.Now < until;
+        protected override (long Files, long Bytes, long Used) Counters => default;
+
+        public override void StartScan(bool tryAdmin)
+        {
+            var question = new System.Windows.Threading.DispatcherFrame();
+            _ = Task.Delay(1300).ContinueWith(_ => question.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(question);
+            until = DateTime.Now.AddSeconds(.8);
+        }
+    }
+
+    private static async Task Rights(App app)
+    {
+        var (disk, began, ended) = (new Asked(), DateTime.Now, new List<double>());
+        void End(MapSource one) { if (one == disk) ended.Add((DateTime.Now - began).TotalSeconds); }
+        app.Ended += End;
+        app.Check(app.Disks[2]); // While another disk is being read the program looks at all of them.
+        app.Check(disk, withRights: true);
+        for (var i = 0; i < 30 && ended.Count == 0; i++) await Task.Delay(100);
+        app.Ended -= End;
+        Check(ended.Count == 1 && ended[0] > 2, $"the reading has not ended while Windows asks for the rights: {string.Join(' ', ended.Select(one => one.ToString("0.0")))}");
+        for (var i = 0; i < 80 && app.Disks[2].Running; i++) await Task.Delay(100);
+        await Task.Delay(600);
+    }
+
     private static bool Says(DependencyObject root, string words) => Inside<TextBlock>(root).Any(block => block.IsVisible && block.Text.Contains(words));
 
     private static async Task Windows(App app, MapWindow map, SettingsWindow settings)
@@ -144,6 +176,19 @@ internal static class AppTests
         map.Open(map.Node.Children[0]);
         await Pictures.Settle();
         Check(map.Node.Parent != null && Says(map, "Видео"), "a folder opens");
+        map.Whole(disks[0]);
+        await Pictures.Settle();
+        Check(map.Node!.Parent == null, "the button of the disk leads back to the whole disk");
+        map.ByTypes(true);
+        await Pictures.Settle();
+        Check(map.Node!.Children[0].Group != null && map.Node.Children.All(one => one.Kind == "u" || one.IsDirectory) && Says(map, "Видео и звук"), "the map by types");
+        map.Open(map.Node.Children.First(one => one.Group == FileKind.Video));
+        await Pictures.Settle();
+        Check(map.Node.Group == FileKind.Video && map.Node.Children.SelectMany(type => type.Children).All(file => file.Group == FileKind.Video), "only the films");
+        map.Whole(disks[0]);
+        map.ByTypes(false);
+        await Pictures.Settle();
+        Check(map.Node!.Group == null && map.Node.Parent == null && map.Node.Children[0].Group == null, "and back by folders");
 
         // The requirement: how far every disk has got is seen for all of them, without animation and with it.
         (disks[0].Held, disks[1].Held, disks[2].Held) = (.5, .25, .125);
@@ -159,6 +204,16 @@ internal static class AppTests
             // The build server has the animation of Windows turned off, and that is obeyed too.
             Check(Animations.Allowed ? map.View.Frames > before + 5 : map.View.Frames == before, $"frames only with animation: {motion}");
         }
+        // Flowers do not wait for a whole folder: on a real disk nearly all may lie in one, and WSL does not tell its folders at all.
+        foreach (var (disk, share) in new[] { (disks[0], .5), (disks[2], .125) })
+        {
+            map.Choose(disk);
+            var whole = 0;
+            for (var i = 0; i < 60 && whole < 40; i++) { await Task.Delay(100); whole = map.View.Flowers; }
+            Check(!Animations.Allowed || whole >= 40, $"flowers come up behind the sun: {disk.ShortName} at {share}");
+        }
+        map.Choose(disks[0]);
+        await Task.Delay(300);
         foreach (var disk in disks) disk.Held = null;
         map.View.Finish(disks[0].Load().Tree!, disks[0].Load().ReadOrder);
         for (var i = 0; i < 100 && map.View.Moving(Animations.Now); i++) await Task.Delay(100);
@@ -167,6 +222,7 @@ internal static class AppTests
         await Task.Delay(400);
         Check(map.View.Frames == rest, "after the end nothing is drawn");
         Animations.User = false;
+        await Rights(app);
 
         (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
         await Pictures.Settle();

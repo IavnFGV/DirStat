@@ -14,6 +14,8 @@ public sealed class ScanProgress
     public long Files;
     public long Bytes;
     public string? CurrentPath;
+    /// <summary>Bytes of every FileKind.</summary>
+    public long[] Kinds = new long[FileKinds.Count];
 
     /// <summary>The folders at the top of the disk in the order they are being read. Empty until the top itself has been read.</summary>
     public IReadOnlyList<string> Tops { get; internal set; } = [];
@@ -204,6 +206,7 @@ public static class WindowsTreeScanner
             using var reader = new DirectoryReader();
             var entries = new List<DirectoryReader.Entry>();
             var tally = new TreeAccumulator.Tally();
+            var kinds = new long[FileKinds.Count];
             long duplicate = 0, cloudCount = 0, cloudSize = 0;
             while (true)
             {
@@ -244,10 +247,14 @@ public static class WindowsTreeScanner
                     }
                     var size = reparse ? 0 : entry.Allocated;
                     if (size > 0 && links?.Add(entry.Id) == false) { duplicate += size; continue; }
-                    TreeAccumulator.AddFile(tally, dir, entry.Name, size, reparse ? FileTypes.NotFile : FileTypes.Extension(entry.Name));
+                    var type = reparse ? FileTypes.NotFile : FileTypes.Extension(entry.Name);
+                    kinds[(int)FileKinds.OfType(type)] += size;
+                    TreeAccumulator.AddFile(tally, dir, entry.Name, size, type);
                 }
                 Interlocked.Add(ref progress.Files, tally.Files - filesBefore);
                 Interlocked.Add(ref progress.Bytes, tally.Bytes - bytesBefore);
+                for (var i = 0; i < kinds.Length; i++)
+                    if (kinds[i] > 0) { Interlocked.Add(ref progress.Kinds[i], kinds[i]); kinds[i] = 0; }
                 if (top != null && Interlocked.Decrement(ref top.Pending) == 0) progress.Finish(TreeAccumulator.Part(top.Dir, part));
                 if (Interlocked.Decrement(ref pending) == 0) { available.Release(threads); }
             }
@@ -385,7 +392,7 @@ public static class WindowsTreeScanner
     public static void WriteProgress(string path, ScanProgress progress)
     {
         var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(new { files = progress.Files, bytes = progress.Bytes, path = progress.CurrentPath }));
+        File.WriteAllText(temp, JsonSerializer.Serialize(new { files = progress.Files, bytes = progress.Bytes, path = progress.CurrentPath, kinds = progress.Kinds }));
         File.Move(temp, path, true);
     }
 
@@ -398,7 +405,8 @@ public static class WindowsTreeScanner
             return new ScanProgress
             {
                 Files = root.GetProperty("files").GetInt64(), Bytes = root.GetProperty("bytes").GetInt64(),
-                CurrentPath = root.TryGetProperty("path", out var p) ? p.GetString() : null
+                CurrentPath = root.TryGetProperty("path", out var p) ? p.GetString() : null,
+                Kinds = root.TryGetProperty("kinds", out var kinds) ? [.. kinds.EnumerateArray().Select(one => one.GetInt64())] : []
             };
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException) { return null; }

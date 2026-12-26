@@ -43,8 +43,13 @@ internal sealed class MapColors
     internal Color Of(MapLeaf leaf)
     {
         var kind = FileKinds.Of(leaf.Node);
+        return kind == FileKind.Unseen ? Of(kind) : Of(kind, leaf.Turn % 3);
+    }
+
+    internal Color Of(FileKind kind, int shade)
+    {
         var colour = Of(kind);
-        return kind == FileKind.Unseen ? colour : (leaf.Turn % 3) switch
+        return shade switch
         {
             1 => Mix(colour, System.Windows.Media.Colors.White, .3),
             2 => Mix(colour, System.Windows.Media.Colors.Black, .2),

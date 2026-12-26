@@ -2,16 +2,31 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BusyGarden.Motion;
+using DiskSpaceMonitor;
 
 namespace BusySunflower;
 
 /// <summary>One flower: the middle and the halves of its tile, its colour and when it has come up.</summary>
-internal sealed class Flower(double x, double y, double w, double h, Color colour, double born)
+internal sealed class Flower(double x, double y, double w, double h)
 {
-    internal readonly double X = x, Y = y, W = w, H = h, Born = born;
-    internal readonly Color Colour = colour;
+    internal readonly double X = x, Y = y, W = w, H = h;
+    private Color was, colour;
+
+    internal double Born { get; private set; } = double.PositiveInfinity;
+    internal double Turned { get; private set; } = double.NegativeInfinity;
     internal bool Grown;
-    internal double Turn = double.NaN;
+    internal double Way = double.NaN;
+
+    internal void Come(Color first, double when) => (was, colour, Born) = (first, first, when);
+
+    /// <summary>What its file is has become known.</summary>
+    internal void Turn(Color known, double now)
+    {
+        if (known == colour) return;
+        (was, colour, Turned, Grown) = (Colour(now, 1), known, now, false);
+    }
+
+    internal Color Colour(double now, double time) => MapColors.Mix(was, colour, RaySignShape.Smooth(Math.Clamp((now - Turned) / time, 0, 1)));
 }
 
 /// <summary>
@@ -26,6 +41,7 @@ internal sealed class Meadow
     private static readonly (float X, float Y)[] Ways = [.. Enumerable.Range(0, Petals).Select(i => (MathF.Cos(i * Step + First), MathF.Sin(i * Step + First)))];
     private readonly WriteableBitmap picture;
     private readonly int[] dots;
+    private int[]? under;
     private readonly int width, height;
     private readonly double scale;
     private readonly Color seed, sun;
@@ -43,7 +59,21 @@ internal sealed class Meadow
         canvas.DrawImage(picture, new(0, 0, width / scale, height / scale));
     }
 
-    /// <param name="closed">0 is a flower. At 1 its petals have filled the whole tile.</param>
+    /// <summary>The map that the petals will uncover, block by block.</summary>
+    internal void Under(MapLayout map, MapColors colours)
+    {
+        var made = new int[width * height];
+        Parallel.ForEach(map.Leaves.Select(leaf => (leaf.Box, Colour: colours.Of(leaf))).ToArray(), one =>
+        {
+            var gap = Math.Min(1, Math.Min(one.Box.W, one.Box.H) * .12);
+            var (left, right) = (Dot(one.Box.X + gap, width), Dot(one.Box.Right - gap, width));
+            var colour = 255 << 24 | one.Colour.R << 16 | one.Colour.G << 8 | one.Colour.B;
+            for (var y = Dot(one.Box.Y + gap, height); y < Dot(one.Box.Bottom - gap, height); y++) Array.Fill(made, colour, y * width + left, Math.Max(0, right - left));
+        });
+        under = made;
+    }
+
+    /// <param name="closed">0 is a flower. At 1 its petals have filled the whole tile and show the map.</param>
     internal void Paint(IReadOnlyList<Flower> flowers, Point sunny, double closed, double grow, double now)
     {
         if (flowers.Count == 0) return;
@@ -62,7 +92,7 @@ internal sealed class Meadow
         var age = (now - one.Born) / grow;
         var size = age <= 0 ? 0 : RaySignShape.Smooth(Math.Clamp(age, 0, 1));
         var light = RaySignShape.Smooth(Math.Clamp(1.6 - age, 0, 1)) * .7 * (1 - closed); // The light of the sun is still on it.
-        var colour = MapColors.Mix(one.Colour, sun, light);
+        var colour = MapColors.Mix(one.Colour(now, grow), sun, light);
 
         double wayX = sunny.X - one.X, wayY = sunny.Y - one.Y, far = Math.Max(1, Math.Sqrt(wayX * wayX + wayY * wayY));
         var lean = .8 * Math.Min(1, far / 120) * (1 - closed);
@@ -71,6 +101,7 @@ internal sealed class Meadow
         var back = (float)(1 / Math.Cos(lean) - 1);
         var off = (float)(Math.Sin(lean) * radius * .2 * size);
 
+        var known = under == null ? 0 : (float)RaySignShape.Smooth(Math.Clamp(closed * 1.5 - .3, 0, 1)); // The petals open first, then the map comes through them.
         var wide = Math.Pow(closed, 1.4); // The corners are the last to be filled, so without this the end would come too early.
         // A petal is a line with round ends: from, to and half of its thickness. They grow until nothing of the tile is left.
         var corner = Math.Sqrt(one.W * one.W + one.H * one.H) * scale;
@@ -110,7 +141,16 @@ internal sealed class Meadow
                         middle = MathF.Max(middle, Math.Clamp(dot + .5f - MathF.Sqrt(ax * ax + ay * ay), 0, 1));
                     }
                 petal *= 1 - middle;
-                dots[line + x] = (int)((petal + middle) * 255) << 24 | (int)(colour.R * petal + seed.R * middle) << 16 | (int)(colour.G * petal + seed.G * middle) << 8 | (int)(colour.B * petal + seed.B * middle);
+float all = petal + middle, r = colour.R * petal + seed.R * middle, g = colour.G * petal + seed.G * middle, b = colour.B * petal + seed.B * middle;
+                all *= 255;
+                if (known > 0)
+                {
+                    var map = under![line + x];
+                    var part = known * (petal + middle);
+                    (all, r) = (all * (1 - known) + (map >>> 24) * part, r * (1 - known) + (map >> 16 & 255) * part);
+                    (g, b) = (g * (1 - known) + (map >> 8 & 255) * part, b * (1 - known) + (map & 255) * part);
+                }
+                dots[line + x] = (int)all << 24 | (int)r << 16 | (int)g << 8 | (int)b;
             }
         }
     }

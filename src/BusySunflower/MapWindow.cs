@@ -31,7 +31,7 @@ internal sealed class MapWindow : Window
     private readonly Border note = new() { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
     private readonly TextBlock noteText = Block("BodyText");
     private readonly Button noteAct = new() { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly RadioButton folders = new() { GroupName = "Lists", MinWidth = 82, IsChecked = true }, types = new() { GroupName = "Lists", MinWidth = 82 };
+    private readonly RadioButton folders = new() { GroupName = "Lists", MinWidth = 98, IsChecked = true }, types = new() { GroupName = "Lists", MinWidth = 98 };
     private readonly WrapPanel key = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
     private readonly UniformGrid list = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll;
@@ -39,7 +39,7 @@ internal sealed class MapWindow : Window
     private MapColors colours;
     private MapSource? disk;
     private DiskTreeSnapshot? shot;
-    private DiskTreeNode? node, pointed;
+    private DiskTreeNode? node, pointed, kinds; // Kinds: the open disk by types, made when it is asked for.
     private int turn, listed = -1; // Turn: an answer that comes too late belongs to another disk.
     private bool ending, loading, broken;
 
@@ -106,7 +106,7 @@ internal sealed class MapWindow : Window
         foreach (var tab in new[] { folders, types })
         {
             tab.SetResourceReference(StyleProperty, "Choice");
-            tab.Checked += (_, _) => List();
+            tab.Checked += (_, _) => Regroup();
         }
         var tabPlate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = tabs, VerticalAlignment = VerticalAlignment.Top };
         tabPlate.SetResourceReference(Border.BackgroundProperty, "Line");
@@ -226,6 +226,11 @@ internal sealed class MapWindow : Window
         AutomationProperties.SetName(list, Speech.Text("map.list"));
         Legend();
         if (disk is DemoDisk && shot != null) Choose(disk); // Its files have names in both languages.
+        else if (kinds != null)
+        {
+            kinds = null;
+            if (types.IsChecked == true) Regroup();
+        }
         view.Again();
         listed = -1;
         Progress();
@@ -256,6 +261,7 @@ internal sealed class MapWindow : Window
             var button = new RadioButton { GroupName = "Disks", Content = new StackPanel { Children = { title, stage, marks } }, IsChecked = one == disk };
             button.SetResourceReference(StyleProperty, "DiskChoice");
             button.Checked += (_, _) => Choose(one);
+            button.Click += (_, _) => Whole(one);
             buttons[one] = (button, title, stage, marks);
             disks.Children.Add(button);
         }
@@ -266,7 +272,7 @@ internal sealed class MapWindow : Window
 
     internal async void Choose(MapSource next)
     {
-        (disk, shot, node, broken) = (next, null, null, false);
+        (disk, shot, node, kinds, broken) = (next, null, null, null, false);
         var mine = ++turn;
         Point(null);
         if (next.Running) { view.Watch(); listed = -1; Progress(); return; }
@@ -279,8 +285,9 @@ internal sealed class MapWindow : Window
         if (tree == null) { broken = true; view.Clear(); }
         else
         {
-            (shot, node) = (tree, tree.Tree);
-            view.Show(node!, tree.ReadOrder);
+            shot = tree;
+            node = Root;
+            view.Show(node!, Order(node!));
         }
         Progress();
         List();
@@ -313,9 +320,15 @@ internal sealed class MapWindow : Window
         up.IsEnabled = !busy && node?.Parent != null;
         if (busy)
         {
-            if (!view.Reading) { (shot, node) = (null, null); turn++; view.Watch(); }
+            if (!view.Reading)
+            {
+                (shot, node, kinds) = (null, null, null);
+                turn++;
+                view.Watch();
+            }
+            if (types.IsChecked == true) folders.IsChecked = true; // The field turns into the map of the folders.
             var finished = disk!.Finished;
-            view.Tell(now!.Share ?? 0, now.UsedBytes, finished);
+            view.Tell(now!.Share ?? 0, now.UsedBytes, finished, disk.Kinds);
             if (listed != finished.Count + disk.Tops.Count * 1000) List();
         }
         Tell(now);
@@ -358,7 +371,7 @@ internal sealed class MapWindow : Window
         if (tree == null) { broken = true; view.Clear(); }
         else
         {
-            (shot, node, broken, loading) = (tree, tree.Tree, false, false);
+            (shot, node, kinds, broken, loading) = (tree, tree.Tree, null, false, false);
             view.Finish(node!, tree.ReadOrder);
         }
         Progress();
@@ -376,10 +389,36 @@ internal sealed class MapWindow : Window
         }
         if (next.Children.Count == 0) return;
         node = next;
-        view.Show(next, next.Parent == null ? shot?.ReadOrder : null);
+        view.Show(next, Order(next));
         Point(null);
         up.IsEnabled = next.Parent != null;
         List();
+    }
+
+    /// <summary>The whole disk, by folders or by types.</summary>
+    private DiskTreeNode? Root => shot == null ? null : types.IsChecked == true ? kinds ??= KindTree.Of(shot, Phrases.Kind, Phrases.Type) : shot.Tree;
+
+    private IReadOnlyList<string>? Order(DiskTreeNode one) => one == shot?.Tree ? shot?.ReadOrder : null;
+
+    /// <summary>For the tests, as a click on the tab.</summary>
+    internal void ByTypes(bool on) => (on ? types : folders).IsChecked = true;
+
+    private void Regroup()
+    {
+        if (Root is { } root && disk?.Running != true)
+        {
+            node = root;
+            view.Show(root, Order(root));
+            Point(null);
+            up.IsEnabled = false;
+        }
+        List();
+    }
+
+    /// <summary>The button of the open disk leads out of any folder back to the whole disk.</summary>
+    internal void Whole(MapSource one)
+    {
+        if (one == disk && !view.Reading && node?.Parent != null && Root is { } root) Open(root);
     }
 
     private void Up() { if (node?.Parent is { } parent && !view.Reading) Open(parent); }
@@ -392,15 +431,15 @@ internal sealed class MapWindow : Window
 
     private void Copy()
     {
-        if ((pointed ?? node) is not { } at) return;
-        try { Clipboard.SetText(at.FullPath); }
+        if ((pointed ?? node)?.FullPath is not { Length: > 0 } at) return;
+        try { Clipboard.SetText(at); }
         catch (ExternalException) { return; } // Another program holds the clipboard.
         size.Text = Speech.Text("map.copied");
     }
 
     private void Foot()
     {
-        copy.IsEnabled = (pointed ?? node) != null;
+        copy.IsEnabled = (pointed ?? node)?.FullPath is { Length: > 0 };
         if (disk?.Reading is { Stage: ScanStage.Reading } now)
         {
             name.Text = now.Files == 0 ? Speech.Text("map.starting", Phrases.Letter(disk.ShortName)) : Speech.Text("map.reading", Phrases.Letter(disk.ShortName));
@@ -432,17 +471,6 @@ internal sealed class MapWindow : Window
             {
                 var known = finished.GetValueOrDefault(top);
                 Row(top, known == null ? Speech.Text("map.waits") : Units.Bytes(known.Size), known == null ? null : FileKinds.Sums(known), most, null).Opacity = known == null ? .55 : 1;
-            }
-            return;
-        }
-        if (types.IsChecked == true)
-        {
-            var known = shot?.Extensions ?? [];
-            foreach (var type in known.Take(MostRows))
-            {
-                var sums = new long[FileKinds.Count];
-                sums[(int)FileKinds.OfType(type.Ext)] = type.Size;
-                Row(Phrases.Type(type.Ext), Units.Bytes(type.Size), sums, known[0].Size, null).ToolTip = Speech.Text("files", Phrase.Number(type.Count));
             }
             return;
         }

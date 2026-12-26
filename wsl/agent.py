@@ -3,6 +3,7 @@
 import argparse
 import datetime as dt
 import fcntl
+import heapq
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -187,6 +188,14 @@ def read_request_id(path):
     return request.get('requestId') if isinstance(request, dict) else None
 
 
+def changed(path):
+    """When the file was written, or None without it."""
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
 def load_tree_request(path):
     """Id of the tree scan already written, so a restart does not rescan."""
     try:
@@ -220,8 +229,11 @@ class TreeScanner:
         self.thread = threading.Thread(target=self._run, args=(request_id,), daemon=True)
         self.thread.start()
 
-    def _progress(self, files, total):
+    def _progress(self, files, total, extensions):
+        # The biggest types are enough for the colours of the map.
+        types = heapq.nlargest(60, extensions.items(), key=lambda item: item[1][0])
         with self.lock:
+            self.status['types'] = {ext: stat[0] for ext, stat in types}
             self.status['files'] = files
             self.status['bytes'] = total
 
@@ -383,6 +395,7 @@ def main():
 
     while True:
         started = time.monotonic()
+        tree_request_time = changed(tree_request_path)
         current, top, processes = process_writes(previous, max(0, started - previous_time))
         scan_ms = (time.monotonic() - started) * 1000
         previous, previous_time = current, started
@@ -446,7 +459,11 @@ def main():
             logging.shutdown()
             # Not sys.exit: the thread blocked on stdin would break the normal shutdown.
             os._exit(IDLE_EXIT)
-        time.sleep(max(0, args.interval - (time.monotonic() - started)))
+        # Somebody looks at the map while the tree is read, and a new request should not wait: once a second is often enough for both.
+        while time.monotonic() - started < args.interval:
+            time.sleep(max(0, min(1, args.interval - (time.monotonic() - started))))
+            if tree.running() or changed(tree_request_path) != tree_request_time:
+                break
 
 
 if __name__ == '__main__':

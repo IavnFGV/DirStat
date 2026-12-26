@@ -18,6 +18,12 @@ internal static class MapTests
         var sums = FileKinds.Sums(disk);
         check(sums.Sum() == disk.Size && sums[(int)FileKind.Video] == 900 && sums[(int)FileKind.Game] == 600, "sums by kinds agree with the disk");
 
+        var types = new[] { (".dat", 600L), (".mp4", 950L), (".txt", 100L), (".bin", 50L), (".sys", 300L) }.Select(one => new ExtensionStat { Ext = one.Item1, Size = one.Item2, Count = one.Item1 == ".mp4" ? 3 : 1 }).ToList();
+        var kinds = KindTree.Of(new() { Tree = disk, Extensions = types }, kind => kind.ToString(), type => type);
+        var films = kinds.Children.Single(one => one.Group == FileKind.Video).Children.Single();
+        check(kinds.Size == types.Sum(one => one.Size) && kinds.Children.Any(one => one.Group == FileKind.Game && one.Size == 600), "by types the disk weighs the same");
+        check(films.Name == ".mp4" && films.Children[0].FullPath == @"C:\Videos\trip.mp4" && films.Children[1] is { Kind: "o", Size: 50, FileCount: 2 }, "a file keeps its path, the small ones of a type are one block");
+
         var (bounds, order) = (new Box(0, 0, 1000, 500), new[] { "small", "steamapps", "Videos" });
         var whole = MapLayout.Of(disk, bounds, 1, order);
         check(whole.Leaves.All(leaf => leaf.Box.X >= 0 && leaf.Box.Y >= 0 && leaf.Box.Right <= 1000.01 && leaf.Box.Bottom <= 500.01), "blocks stay inside the map");
@@ -46,6 +52,9 @@ internal static class MapTests
         var progress = new ScanProgress();
         var scan = WindowsTreeScanner.Scan(root, progress, CancellationToken.None);
         check(progress.Tops.Count == 3 && progress.Finished.Count == 3 && progress.Finished.Sum(one => one.Size) == scan.ScannedBytes, "every top folder is reported when it is read");
+        check(progress.Kinds[(int)FileKind.Data] == scan.ScannedBytes && progress.Kinds.Sum() == scan.ScannedBytes, "the kinds of what is read are told on the way");
+        WindowsTreeScanner.WriteProgress(Path.Combine(folder, "kinds"), progress);
+        check(WindowsTreeScanner.ReadProgress(Path.Combine(folder, "kinds"))!.Kinds.SequenceEqual(progress.Kinds), "and by the helper too");
         check(scan.ReadOrder!.Order().SequenceEqual(new[] { "one", "three", "two" }), "the order of reading is kept");
         var output = Path.Combine(folder, "scan.json");
         var reader = new ScanParts.Reader(output);

@@ -57,6 +57,10 @@ internal static class Pictures
             await Shoot(map, "map");
             map.Open(map.Node!.Children[0]);
             await Shoot(map, "map-folder");
+            map.Whole(disks[0]);
+            map.ByTypes(true);
+            await Shoot(map, "map-types");
+            map.ByTypes(false);
             map.Choose(disks[0]);
             (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
             await Shoot(map, "map-narrow");
