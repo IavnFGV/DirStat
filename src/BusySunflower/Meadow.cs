@@ -42,6 +42,7 @@ internal sealed class Meadow
     private readonly WriteableBitmap picture;
     private readonly int[] dots;
     private int[]? under;
+    private (Box Full, Box Box, Color Colour)[] squares = [];
     private readonly int width, height;
     private readonly double scale;
     private readonly Color seed, sun;
@@ -59,18 +60,54 @@ internal sealed class Meadow
         canvas.DrawImage(picture, new(0, 0, width / scale, height / scale));
     }
 
-    /// <summary>The map that the petals will uncover, block by block.</summary>
+    /// <summary>The blocks that the petals will uncover: they fill the whole map, as the folders have no names yet.</summary>
     internal void Under(MapLayout map, MapColors colours)
     {
-        var made = new int[width * height];
-        Parallel.ForEach(map.Leaves.Select(leaf => (leaf.Box, Colour: colours.Of(leaf))).ToArray(), one =>
+        squares = [.. map.Leaves.Select(leaf => (leaf.Full, leaf.Box, colours.Of(leaf)))];
+        under = new int[width * height];
+        Squares(under, 0);
+    }
+
+    /// <summary>The blocks draw together and leave the place for the names of the folders.</summary>
+    /// <param name="gathered">0 is the whole map filled, at 1 every block is where it stays.</param>
+    internal void Gather(double gathered)
+    {
+        Squares(dots, gathered);
+        picture.WritePixels(new(0, 0, width, height), dots, width * 4, 0);
+    }
+
+    // By bands, so that no two processors paint one dot. The edges are soft, or the blocks would go by whole dots.
+    private void Squares(int[] to, double gathered)
+    {
+        const int band = 32;
+        var now = squares.Select(one =>
         {
-            var gap = Math.Min(1, Math.Min(one.Box.W, one.Box.H) * .12);
-            var (left, right) = (Dot(one.Box.X + gap, width), Dot(one.Box.Right - gap, width));
-            var colour = 255 << 24 | one.Colour.R << 16 | one.Colour.G << 8 | one.Colour.B;
-            for (var y = Dot(one.Box.Y + gap, height); y < Dot(one.Box.Bottom - gap, height); y++) Array.Fill(made, colour, y * width + left, Math.Max(0, right - left));
+            double Go(double a, double b) => RaySignShape.Mix(a, b, gathered);
+            var box = new Box(Go(one.Full.X, one.Box.X), Go(one.Full.Y, one.Box.Y), Go(one.Full.W, one.Box.W), Go(one.Full.H, one.Box.H));
+            var gap = Math.Min(1, Math.Min(box.W, box.H) * .12);
+            return (Left: (float)((box.X + gap) * scale), Top: (float)((box.Y + gap) * scale), Right: (float)((box.Right - gap) * scale), Bottom: (float)((box.Bottom - gap) * scale), one.Colour);
+        }).ToArray();
+        Parallel.For(0, (height + band - 1) / band, part =>
+        {
+            var (first, end) = (part * band, Math.Min(height, (part + 1) * band));
+            Array.Clear(to, first * width, (end - first) * width);
+            foreach (var one in now)
+            {
+                if (one.Bottom <= first || one.Top >= end) continue;
+                var (left, right) = (Math.Max(0, (int)one.Left), Math.Min(width, (int)MathF.Ceiling(one.Right)));
+                for (var y = Math.Max(first, (int)one.Top); y < Math.Min(end, (int)MathF.Ceiling(one.Bottom)); y++)
+                {
+                    var tall = Math.Min(y + 1, one.Bottom) - Math.Max(y, one.Top);
+                    for (var x = left; x < right; x++)
+                    {
+                        var all = tall * (Math.Min(x + 1, one.Right) - Math.Max(x, one.Left));
+                        if (all <= 0) continue;
+                        // Neighbours may share a dot: each has its own part of it, so the parts are added.
+                        to[y * width + x] += (int)(255 * all) << 24 | (int)(one.Colour.R * all) << 16 | (int)(one.Colour.G * all) << 8 | (int)(one.Colour.B * all);
+                    }
+                }
+            }
         });
-        under = made;
     }
 
     /// <param name="closed">0 is a flower. At 1 its petals have filled the whole tile and show the map.</param>
@@ -141,7 +178,7 @@ internal sealed class Meadow
                         middle = MathF.Max(middle, Math.Clamp(dot + .5f - MathF.Sqrt(ax * ax + ay * ay), 0, 1));
                     }
                 petal *= 1 - middle;
-float all = petal + middle, r = colour.R * petal + seed.R * middle, g = colour.G * petal + seed.G * middle, b = colour.B * petal + seed.B * middle;
+                float all = petal + middle, r = colour.R * petal + seed.R * middle, g = colour.G * petal + seed.G * middle, b = colour.B * petal + seed.B * middle;
                 all *= 255;
                 if (known > 0)
                 {

@@ -8,8 +8,11 @@ public readonly record struct Box(double X, double Y, double W, double H)
     public bool Has(double x, double y) => x >= X && x < Right && y >= Y && y < Bottom;
 }
 
-/// <summary>A block of the map. Turn is its place among its neighbours: they differ in shade by it.</summary>
-public sealed record MapLeaf(DiskTreeNode Node, Box Box, int Turn);
+/// <summary>
+/// A block of the map. Turn is its place among its neighbours: they differ in shade by it. Full is its box while the folders have no
+/// names yet: the blocks then fill the whole map, each beside the same neighbours.
+/// </summary>
+public sealed record MapLeaf(DiskTreeNode Node, Box Box, int Turn, Box Full);
 
 /// <summary>A folder with its blocks inside. Title is the height of the line with its name, 0 when there is no place for it.</summary>
 public sealed record MapFolder(DiskTreeNode Node, Box Box, double Title, int Depth);
@@ -37,9 +40,9 @@ public sealed class MapLayout
     public static MapLayout Of(DiskTreeNode node, Box bounds, double least, IReadOnlyList<string>? order = null)
     {
         var map = new MapLayout(least);
-        if (node.Children.Count == 0) map.Leaves.Add(new(node, bounds, 0));
+        if (node.Children.Count == 0) map.Leaves.Add(new(node, bounds, 0, bounds));
         else if (node.Parent == null) map.Disk(node, node.Children, node.Size, bounds, order, true);
-        else map.Fill(node, bounds, 0);
+        else map.Fill(node, bounds, bounds, 0);
         return map;
     }
 
@@ -67,16 +70,18 @@ public sealed class MapLayout
         {
             var width = bounds.W * folder.Size / total;
             if (width < Narrow) { loose.Add(folder); continue; }
-            Put(folder, new(x, bounds.Y, width, bounds.H), 1, 0);
+            var box = new Box(x, bounds.Y, width, bounds.H);
+            Put(folder, box, box, 1, 0);
             x += width;
         }
         End = x;
-        if (whole && loose.Count > 0) Squares(root, loose, new(x, bounds.Y, bounds.Right - x, bounds.H), 0);
+        var rest = new Box(x, bounds.Y, bounds.Right - x, bounds.H);
+        if (whole && loose.Count > 0) Squares(root, loose, rest, rest, 0);
     }
 
-    private void Fill(DiskTreeNode node, Box box, int depth) => Squares(node, node.Children, box, depth);
+    private void Fill(DiskTreeNode node, Box box, Box full, int depth) => Squares(node, node.Children, box, full, depth);
 
-    private void Squares(DiskTreeNode parent, IEnumerable<DiskTreeNode> children, Box box, int depth)
+    private void Squares(DiskTreeNode parent, IEnumerable<DiskTreeNode> children, Box box, Box full, int depth)
     {
         var all = children.Where(one => one.Size > 0).OrderByDescending(one => one.Size).ToList();
         double sum = all.Sum(one => (double)one.Size);
@@ -89,20 +94,26 @@ public sealed class MapLayout
             all.Add(small.Count == 1 ? small[0] : DiskTreeNode.Rest(parent.IsDirectory ? parent : parent.Parent ?? parent, small));
         }
         var boxes = Squarify([.. all.Select(one => (double)one.Size)], box);
-        for (var i = 0; i < all.Count; i++) if (boxes[i].Area > 0) Put(all[i], boxes[i], depth + 1, i);
+        for (var i = 0; i < all.Count; i++) if (boxes[i].Area > 0) Put(all[i], boxes[i], Stretch(boxes[i]), depth + 1, i);
+
+        Box Stretch(Box one)
+        {
+            var (x, y) = (full.W / box.W, full.H / box.H);
+            return new(full.X + (one.X - box.X) * x, full.Y + (one.Y - box.Y) * y, one.W * x, one.H * y);
+        }
     }
 
-    private void Put(DiskTreeNode node, Box box, int depth, int turn)
+    private void Put(DiskTreeNode node, Box box, Box full, int depth, int turn)
     {
         if (node.Children.Count == 0 || box.Area < least * 2 || box.W < 6 || box.H < 6 || depth > 200)
         {
-            Leaves.Add(new(node, box, turn));
+            Leaves.Add(new(node, box, turn, full));
             return;
         }
         var title = box.W > 74 && box.H > 54 ? TitleHeight : 0;
         Folders.Add(new(node, box, title, depth));
         var top = title > 0 ? title : Edge;
-        Fill(node, new(box.X + Edge, box.Y + top, box.W - 2 * Edge, box.H - top - Edge), depth);
+        Fill(node, new(box.X + Edge, box.Y + top, box.W - 2 * Edge, box.H - top - Edge), full, depth);
     }
 
     /// <summary>One box for each size, in the order given; it should go from big to small, only the last may be any.</summary>

@@ -108,7 +108,7 @@ internal sealed class Field
     {
         foreach (var leaf in ready.Leaves)
         {
-            var box = leaf.Box;
+            var box = leaf.Full;
             var colour = colours.Of(leaf);
             var (left, right) = (Cell(box.X - bounds.X, bounds.W, columns), Cell(box.Right - bounds.X, bounds.W, columns));
             var (top, bottom) = (Cell(box.Y - bounds.Y, bounds.H, rows), Cell(box.Bottom - bounds.Y, bounds.H, rows));
@@ -127,6 +127,9 @@ internal sealed class Field
         Know(flowerSized, now);
         meadow.Under(map, colours);
     }
+
+    /// <summary>After the petals: the blocks draw together under the names of their folders.</summary>
+    internal void Gather(double gathered) => meadow.Gather(gathered);
 
     /// <summary>When the last flower is as big as it gets.</summary>
     internal double Ready => planted == 0 ? 0 : last + Grow;

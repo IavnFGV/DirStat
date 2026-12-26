@@ -21,7 +21,7 @@ Press “Check the disk”. Every file becomes a block: the more space it takes,
 
 ![The map by types of files](docs/images/en/types.png)
 
-**While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers come up right behind it in the colours of the files just read. At the end their petals uncover the map. The button of every disk shows how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
+**While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers come up right behind it in the colours of the files just read. At the end the flowers become the blocks of files, the blocks draw together, and the names of the folders appear above them. The button of every disk shows how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
 
 ![A disk is being read](docs/images/en/reading.png)
 
