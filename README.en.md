@@ -55,9 +55,13 @@ The data are in `%LOCALAPPDATA%\DiskSpaceMonitor`. They stay when the program is
 ## Updates and feedback
 
 - **Update:** the installed version, the new one, what has changed, and the button to update. The program asks GitHub for the list of versions after the start, once a day and when you open this page. Its own check can be turned off there. It downloads only when you press the button.
+- **While an update is installed**, there is no installer window. A small window takes its place: a sunflower grows out of a seed, with the percentage beside it. If it fails, the program opens again, says why and offers to send a report.
 - **Write to the developer:** a message goes only when you press the button, and you see everything in it first. If it cannot be sent, the archive is saved to the disk.
+- **If the program has crashed**, a window opens at once where you can update or write to the developer. If it hangs, the same window appears when you start it again.
 - **The journal** has the starts of the program, the chosen settings, the versions of Windows and WSL, the sizes of the screens, the times of the disk checks and errors. It has no names of files, folders or disks. The maps of the disks are never sent.
 - **On the network** the program talks only to GitHub and to the feedback server of the author.
+
+<img src="docs/images/install.png" alt="How much is installed: from a seed in the ground to a flower" width="800">
 
 ## Why Sunflower
 
