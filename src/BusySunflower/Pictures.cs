@@ -64,6 +64,17 @@ internal static class Pictures
             map.Choose(disks[0]);
             (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
             await Shoot(map, "map-narrow");
+
+            // More disks than there is place for.
+            app.Disks = DemoDisk.Many();
+            map.ShowDisks();
+            map.Choose(app.Disks[7]);
+            ((DemoDisk)app.Disks[1]).Held = ((DemoDisk)app.Disks[8]).Held = .4;
+            map.Progress();
+            await Shoot(map, "map-many");
+            app.Disks = disks;
+            map.ShowDisks();
+            map.Choose(disks[0]);
             (map.Width, map.Height) = (width, height);
 
             // Being read: without animation, then the same moment with it.

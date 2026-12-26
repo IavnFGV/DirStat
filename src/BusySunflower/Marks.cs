@@ -8,16 +8,17 @@ namespace BusySunflower;
 /// <summary>How far a disk has been read, on its button: as many marks are coloured. It is the same with animation and without it.</summary>
 internal sealed class Marks : FrameworkElement
 {
-    private const int Count = 12;
+    private readonly int count;
     private double? share;
 
-    internal Marks()
+    internal Marks(int count)
     {
-        (Height, Margin) = (8, new Thickness(0, 2, 0, 0));
+        this.count = count;
+        (Height, Margin, Visibility) = (7, new Thickness(0, 2, 0, 0), Visibility.Collapsed);
         BusyGarden.Wpf.Theme.Current!.Changed += InvalidateVisual; // The buttons live as long as the program.
     }
 
-    /// <summary>Null when the disk is not being read. The place stays, or the buttons would jump.</summary>
+    /// <summary>Null when the disk is not being read: there are no marks then.</summary>
     internal double? Share
     {
         get => share;
@@ -25,19 +26,20 @@ internal sealed class Marks : FrameworkElement
         {
             if (Lit(share) == Lit(value)) { share = value; return; }
             share = value;
+            Visibility = value == null ? Visibility.Collapsed : Visibility.Visible;
             InvalidateVisual();
         }
     }
 
-    private static int Lit(double? share) => share is { } at ? (int)(at * Count) : -1;
+    private int Lit(double? share) => share is { } at ? (int)(at * count) : -1;
 
     protected override void OnRender(DrawingContext canvas)
     {
         if (share == null) return;
         var (rest, on) = (Pen("Line"), Pen("Accent"));
-        for (var i = 0; i < Count; i++)
+        for (var i = 0; i < count; i++)
         {
-            var x = 1.5 + i * (ActualWidth - 3) / (Count - 1);
+            var x = 1.5 + i * (ActualWidth - 3) / (count - 1);
             canvas.DrawLine(i < Lit(share) ? on : rest, new(x, 1.5), new(x, ActualHeight - 1.5));
         }
     }

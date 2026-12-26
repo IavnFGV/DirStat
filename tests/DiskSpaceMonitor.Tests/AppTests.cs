@@ -178,6 +178,39 @@ internal static class AppTests
         Animations.User = false;
     }
 
+    /// <summary>Ten disks: those without place go under «More», the open one is seen, and there is where to drag the window.</summary>
+    private static async Task Many(App app, MapWindow map, DemoDisk[] usual)
+    {
+        app.Disks = DemoDisk.Many();
+        map.ShowDisks();
+        foreach (var (width, open) in new[] { (720d, 0), (720, 9), (900, 5), (1180, 9), (1500, 0) })
+        {
+            map.Width = width;
+            map.Choose(app.Disks[open]);
+            await Pictures.Settle();
+            var seen = Inside<RadioButton>(map.Disks).Count(one => one.IsVisible);
+            Check(map.Free >= 44 && seen + map.Disks.Hidden.Count == 10 && !map.Disks.Hidden.Contains(app.Disks[open]) && (map.Disks.Hidden.Count == 0 || Says(map.Disks, $"Ещё {map.Disks.Hidden.Count}")), $"ten disks at {width}: seen {seen}, free {map.Free:0}");
+        }
+        map.Width = 720;
+        await Pictures.Settle();
+        var hidden = (DemoDisk)map.Disks.Hidden[^1];
+        hidden.Held = .4;
+        map.Progress();
+        var menu = map.Disks.Unfold();
+        Check(Says(map.Disks, "читаю 1") && menu.Items.Count == map.Disks.Hidden.Count, "a hidden disk that is being read is told about");
+        ((MenuItem)menu.Items[^1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        hidden.Held = null;
+        Check(map.Disk == hidden && !map.Disks.Hidden.Contains(hidden), "a disk of the list opens and gets its place");
+        var checks = map.Unfold();
+        Check(checks.Items.Count == (map.Disk!.CanElevate ? 2 : 1), "the rights are offered only where they are missing");
+        checks.IsOpen = false;
+        app.Disks = usual;
+        map.ShowDisks();
+        map.Choose(usual[0]);
+        await Pictures.Settle();
+    }
+
     private static async Task Rights(App app)
     {
         var (disk, began, ended) = (new Asked(), DateTime.Now, new List<double>());
@@ -204,6 +237,12 @@ internal static class AppTests
         map.Open(map.Node.Children[0]);
         await Pictures.Settle();
         Check(map.Node.Parent != null && Says(map, "Видео"), "a folder opens");
+        var way = Inside<Button>(map).Where(one => one.IsVisible && one.Content is "← Назад" or TextBlock { Text: "C:" }).ToArray();
+        Check(way.Length == 2, "inside a folder there is a way back");
+        way[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Pictures.Settle();
+        Check(map.Node!.Parent == null && !Says(map, "Назад") && !Inside<Button>(map).Any(one => one.Content is "← Назад"), "every part of the way is pressed, the whole disk has none");
+        map.Open(map.Node.Children[0]);
         map.Whole(disks[0]);
         await Pictures.Settle();
         Check(map.Node!.Parent == null, "the button of the disk leads back to the whole disk");
@@ -225,8 +264,8 @@ internal static class AppTests
             Animations.User = motion;
             map.Choose(disks[0]);
             await Pictures.Settle();
-            Check(new[] { "50 %", "25 %", "12 %" }.All(part => Says(map, part)) && Says(map, "тыс. файлов"), $"the stage of every disk is seen, animation: {motion}");
-            Check(Inside<Marks>(map).Select(marks => marks.Share).SequenceEqual([.5, .25, .125], new Close()), $"and by the marks, animation: {motion}");
+            Check(Says(map, "50 %") && Says(map, "тыс. файлов") && new[] { "50 %", "25 %", "12 %" }.All(part => Inside<RadioButton>(map.Disks).Any(one => System.Windows.Automation.AutomationProperties.GetName(one).Contains(part))), $"the stage of every disk is seen, animation: {motion}");
+            Check(Inside<Marks>(map.Disks).Where(marks => marks.IsVisible).Select(marks => marks.Share).SequenceEqual([.5, .25, .125], new Close()), $"and by the marks, animation: {motion}");
             var before = map.View.Frames;
             await Task.Delay(700);
             // The build server has the animation of Windows turned off, and that is obeyed too.
@@ -256,6 +295,8 @@ internal static class AppTests
         (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
         await Pictures.Settle();
         Check(map.View.ActualHeight > 110, "the map has its place in the smallest window");
+
+        await Many(app, map, disks);
 
         foreach (var free in new[] { 120d, 20, 12, 6 })
         {

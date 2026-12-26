@@ -13,9 +13,12 @@ internal sealed class DemoDisk : MapSource
     private readonly double seconds;
     private double? began;
 
-    private DemoDisk(int number, string name, double seconds) => (this.number, ShortName, this.seconds, ReadAtNow) = (number, name, seconds, DateTime.Today.AddDays(-number * number).AddHours(9));
+    private DemoDisk(int number, string name, double seconds) => (this.number, ShortName, this.seconds, ReadAtNow) = (number % 3, name, seconds, DateTime.Today.AddDays(-number * number).AddHours(9));
 
     internal static IReadOnlyList<DemoDisk> All() => [new(0, "C:", 9), new(1, "D:", 7), new(2, "WSL", 5)];
+
+    /// <summary>As many as some have.</summary>
+    internal static IReadOnlyList<DemoDisk> Many() => [.. All(), .. "EFGHKMZ".Select((letter, i) => new DemoDisk(i + 3, letter + ":", 6))];
 
     internal long Files => ShortName switch { "C:" => 959_000, "D:" => 459_000, _ => 330_000 };
     private DateTime ReadAtNow { get; set; }

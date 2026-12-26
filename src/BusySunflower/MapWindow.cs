@@ -8,41 +8,45 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
 using BusyGarden.Wpf;
 using DiskSpaceMonitor;
 
 namespace BusySunflower;
 
 /// <summary>
-/// The map of the disks. A large window for work with the ordinary frame of Windows. On the button of every disk it is seen how far its
+/// The map of the disks. A large window for work: the disks and the checks stand in place of its title, the map has the rest. On the button of every disk it is seen how far its
 /// reading has got, whichever disk is open, with animation and without it.
 /// </summary>
 internal sealed class MapWindow : Window
 {
     private const int MostRows = 120;
+    private const double HeaderHeight = 54, Narrow = 900;
     private readonly App app;
     private readonly FlowerSign sign;
-    private readonly WrapPanel disks = new();
-    private readonly Dictionary<MapSource, (RadioButton Button, TextBlock Name, TextBlock Stage, Marks Marks)> buttons = [];
-    private readonly Button up = new(), all = new(), check = new(), settings = new(), copy = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly DiskRow disks;
+    private readonly FrameButtons frame;
+    private readonly StackPanel acts = new() { Orientation = Orientation.Horizontal }, path = new() { Orientation = Orientation.Horizontal };
+    private readonly Button check = new(), other = new(), settings = new(), copy = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContextMenu checks = new() { Placement = PlacementMode.Bottom };
     private readonly MapView view = new();
     private readonly StackPanel empty;
     private readonly TextBlock emptyTitle = Block("PageText"), emptyMore = Block("BodyText");
-    private readonly Border note = new() { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
+    private readonly Border note = new() { Margin = new Thickness(12, 0, 12, 6), MinHeight = 42, Visibility = Visibility.Collapsed };
     private readonly TextBlock noteText = Block("BodyText");
     private readonly Button noteAct = new() { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly RadioButton folders = new() { GroupName = "Lists", MinWidth = 98, IsChecked = true }, types = new() { GroupName = "Lists", MinWidth = 98 };
-    private readonly WrapPanel key = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    private readonly WrapPanel key = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), ClipToBounds = true };
     private readonly UniformGrid list = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll;
     private readonly DockPanel below;
-    private readonly TextBlock name = Block("BodyText"), path = Block("NoteText"), size = Block("BodyText");
+    private readonly TextBlock name = Block("BodyText"), full = Block("NoteText"), size = Block("BodyText");
     private MapColors colours;
     private MapSource? disk;
     private DiskTreeSnapshot? shot;
     private DiskTreeNode? node, pointed, kinds; // Kinds: the open disk by types, made when it is asked for.
     private int turn, listed = -1; // Turn: an answer that comes too late belongs to another disk.
-    private bool ending, loading, broken;
+    private bool ending, loading, broken, plain; // Plain: this reading goes without the rights of the administrator, and that has been said.
 
     internal MapWindow(App app)
     {
@@ -58,35 +62,39 @@ internal sealed class MapWindow : Window
         if (!app.Still) Place();
 
         sign = new FlowerSign { Width = 34, Height = 34, BloomOnHover = true, Margin = new Thickness(0, 0, 14, 0) };
-        var plate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = disks, HorizontalAlignment = HorizontalAlignment.Left };
-        plate.SetResourceReference(Border.BackgroundProperty, "Line");
+        disks = new DiskRow(app.Free);
+        disks.Pressed += one => { if (one == disk) Whole(one); else Choose(one); };
+        var plate = new Border { Child = disks, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        plate.SetResourceReference(StyleProperty, "ChoicePlate");
         BusyGarden.Wpf.Sign.SetIcon(settings, "settings");
         settings.Click += (_, _) => app.ShowSettings(settings);
-        check.SetResourceReference(StyleProperty, "Primary");
-        check.Padding = new Thickness(18, 0, 18, 0);
-        up.Click += (_, _) => Up();
-        all.Click += (_, _) => { foreach (var one in app.Disks) app.Check(one); };
+        settings.VerticalAlignment = VerticalAlignment.Center;
+        settings.Margin = new Thickness(6, 0, 6, 0);
+        check.SetResourceReference(StyleProperty, "SplitMain");
         check.Click += (_, _) => { if (disk != null) app.Check(disk); };
-        var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var button in new[] { up, all, check, settings })
-        {
-            button.Margin = new Thickness(4, 0, 0, 0);
-            acts.Children.Add(button);
-        }
+        var arrow = DiskRow.Arrow();
+        arrow.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "OnAccent");
+        other.Content = arrow;
+        other.SetResourceReference(StyleProperty, "SplitMore");
+        other.Click += (_, _) => Unfold();
+        var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { check, new Border { Width = 1 }, other } };
+        frame = new FrameButtons(this, HeaderHeight);
+        foreach (var part in new UIElement[] { split, settings, frame }) acts.Children.Add(part);
+        foreach (var part in new UIElement[] { sign, plate, split, settings, frame }) WindowChrome.SetIsHitTestVisibleInChrome(part, true);
         DockPanel.SetDock(sign, Dock.Left);
         DockPanel.SetDock(acts, Dock.Right);
-        var header = new DockPanel { Margin = new Thickness(16, 8, 12, 8), Children = { acts, sign, plate } };
-        // A narrow window has the buttons in a line of their own, and a low one has a shorter list: the map needs the place more.
-        SizeChanged += (_, _) =>
+        // What is left between the disks and the buttons is empty: the window is dragged by it.
+        var header = new DockPanel { Height = HeaderHeight, Margin = new Thickness(14, 0, 0, 0), Children = { acts, sign, plate } };
+        // By the keyboard from left to right, as they are seen.
+        foreach (var (part, turn) in new (DependencyObject, int)[] { (plate, 1), (acts, 2) })
         {
-            disks.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            acts.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var fits = disks.DesiredSize.Width + acts.DesiredSize.Width + 110 < ActualWidth;
-            DockPanel.SetDock(acts, fits ? Dock.Right : Dock.Bottom);
-            acts.HorizontalAlignment = fits ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
-            acts.Margin = new Thickness(0, fits ? 0 : 6, 0, 0);
-            below!.Height = ActualHeight < 680 ? 96 : 148;
-        };
+            KeyboardNavigation.SetTabIndex(part, turn);
+            KeyboardNavigation.SetTabNavigation(part, KeyboardNavigationMode.Local);
+        }
+        KeyboardNavigation.SetTabNavigation(header, KeyboardNavigationMode.Local);
+        header.SizeChanged += (_, _) => Fit();
+        acts.SizeChanged += (_, _) => Fit();
+        SizeChanged += (_, _) => { below!.Height = ActualHeight < 680 ? 96 : 148; Caption(); };
 
         noteAct.Click += (_, _) => { if (disk != null) app.Check(disk, withRights: true); };
         noteText.VerticalAlignment = VerticalAlignment.Center;
@@ -109,32 +117,37 @@ internal sealed class MapWindow : Window
             tab.SetResourceReference(StyleProperty, "Choice");
             tab.Checked += (_, _) => Regroup();
         }
-        var tabPlate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = tabs, VerticalAlignment = VerticalAlignment.Top };
+        var tabPlate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = tabs, VerticalAlignment = VerticalAlignment.Center };
         tabPlate.SetResourceReference(Border.BackgroundProperty, "Line");
         DockPanel.SetDock(tabPlate, Dock.Left);
-        var above = new DockPanel { Margin = new Thickness(12, 8, 12, 4), Children = { tabPlate, key } };
+        DockPanel.SetDock(path, Dock.Left);
+        path.Margin = new Thickness(8, 0, 0, 0);
+        // Its height never changes, or the map would jump when a folder opens.
+        var above = new DockPanel { Height = 44, Margin = new Thickness(12, 6, 12, 2), Children = { tabPlate, path, key } };
+        above.SizeChanged += (_, _) => Where();
         scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(8, 0, 4, 4) };
         scroll.SizeChanged += (_, _) => list.Columns = Math.Max(2, (int)(scroll.ActualWidth / 200));
 
-        // The message takes its place from the list: the map keeps its size, or its flowers would have to begin anew.
-        DockPanel.SetDock(note, Dock.Top);
-        below = new DockPanel { Height = 148, Children = { note, scroll } };
+        below = new DockPanel { Height = 148, Children = { scroll } };
 
         BusyGarden.Wpf.Sign.SetIcon(copy, "copy");
         copy.Click += (_, _) => Copy();
         name.FontWeight = FontWeights.SemiBold;
-        path.SetResourceReference(FontFamilyProperty, "MonoFont");
-        foreach (var line in new[] { name, path }) (line.TextWrapping, line.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        full.SetResourceReference(FontFamilyProperty, "MonoFont");
+        foreach (var line in new[] { name, full }) (line.TextWrapping, line.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         (size.VerticalAlignment, size.Margin) = (VerticalAlignment.Center, new Thickness(16, 0, 0, 0));
         DockPanel.SetDock(size, Dock.Right);
         DockPanel.SetDock(copy, Dock.Left);
         copy.Margin = new Thickness(0, 0, 8, 0);
-        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 40, Children = { name, path } } } } };
+        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 40, Children = { name, full } } } } };
         foot.SetResourceReference(Border.BorderBrushProperty, "Line");
 
         var body = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         body.Children.Add(header);
+        // The message comes at the beginning of a reading and stays: the map keeps its size, or its flowers would have to begin anew.
+        DockPanel.SetDock(note, Dock.Top);
+        body.Children.Add(note);
         foreach (var bottom in new UIElement[] { foot, below, above }) { DockPanel.SetDock(bottom, Dock.Bottom); body.Children.Add(bottom); }
         body.Children.Add(new Grid { Margin = new Thickness(6, 0, 6, 0), MinHeight = 120, Children = { view, empty } });
         Content = body;
@@ -143,12 +156,14 @@ internal sealed class MapWindow : Window
         Speech.Changed += Reword;
         app.Read += Progress;
         app.Ended += Done;
+        app.Again += Restart;
         Closed += (_, _) =>
         {
             app.Theme.Changed -= Repaint;
             Speech.Changed -= Reword;
             app.Read -= Progress;
             app.Ended -= Done;
+            app.Again -= Restart;
         };
         IsVisibleChanged += (_, _) => { if (IsVisible) Progress(); }; // The day may have changed: «today» is another word now.
         PreviewKeyDown += Keys;
@@ -224,15 +239,18 @@ internal sealed class MapWindow : Window
     private void Reword()
     {
         Title = Phrases.Name;
-        (up.Content, all.Content) = (Speech.Text("map.back"), Speech.Text("map.check-all"));
+        frame.Reword();
         (folders.Content, types.Content) = (Speech.Text("map.folders"), Speech.Text("map.types"));
         settings.ToolTip = Speech.Text("menu.settings");
         copy.ToolTip = Speech.Text("map.copy");
         AutomationProperties.SetName(settings, Speech.Text("menu.settings"));
+        other.ToolTip = Speech.Text("map.more-checks");
+        AutomationProperties.SetName(other, Speech.Text("map.more-checks"));
+        AutomationProperties.SetName(path, Speech.Text("map.path"));
         AutomationProperties.SetName(copy, Speech.Text("map.copy"));
         AutomationProperties.SetName(view, Speech.Text("map.name"));
         AutomationProperties.SetName(list, Speech.Text("map.list"));
-        Legend();
+        Where();
         if (disk is DemoDisk && shot != null) Choose(disk); // Its files have names in both languages.
         else if (kinds != null)
         {
@@ -244,15 +262,60 @@ internal sealed class MapWindow : Window
         Progress();
     }
 
+    /// <summary>The kinds of the whole disk, or only those that are in the open folder: there the way stands beside them.</summary>
     private void Legend()
     {
         key.Children.Clear();
+        var sums = node?.Parent == null ? null : FileKinds.Sums(node);
         foreach (var kind in Enum.GetValues<FileKind>())
         {
+            if (sums?[(int)kind] == 0) continue;
             var spot = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = colours.Brush(colours.Of(kind)), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             var words = Block("NoteText");
             (words.Text, words.TextWrapping) = (Phrases.Kind(kind), TextWrapping.NoWrap);
-            key.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 14, 2), Children = { spot, words } });
+            key.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 14, 1), Children = { spot, words } });
+        }
+    }
+
+    /// <summary>The way from the disk to the open folder. Every part of it can be pressed.</summary>
+    private void Where()
+    {
+        Legend();
+        path.Children.Clear();
+        if (node?.Parent == null || view.Reading) return;
+        var back = new Button { Content = "← " + Speech.Text("map.back"), Padding = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        back.SetResourceReference(ForegroundProperty, "Accent");
+        back.Click += (_, _) => Up();
+        path.Children.Add(back);
+        var way = node.PathFromRoot().ToList();
+        var skipped = 0;
+        var parts = new StackPanel { Orientation = Orientation.Horizontal };
+        path.Children.Add(parts);
+        var most = Math.Max(260, ((FrameworkElement)path.Parent).ActualWidth * .6);
+        for (; ; skipped++)
+        {
+            parts.Children.Clear();
+            for (var i = 0; i < way.Count; i++)
+            {
+                if (i > 0 && i <= skipped) { if (i == 1) parts.Children.Add(Between("› …")); continue; }
+                if (i > 0) parts.Children.Add(Between("›"));
+                var one = way[i];
+                var words = Block("BodyText");
+                (words.Text, words.TextWrapping, words.TextTrimming, words.MaxWidth) = (i == 0 ? disk!.ShortName : one.DisplayName, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 220);
+                if (one == node) { (words.FontWeight, words.VerticalAlignment, words.Margin) = (FontWeights.SemiBold, VerticalAlignment.Center, new Thickness(6, 0, 6, 0)); parts.Children.Add(words); continue; }
+                var button = new Button { Content = words, Padding = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+                button.Click += (_, _) => Open(one);
+                parts.Children.Add(button);
+            }
+            path.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (path.DesiredSize.Width <= most || skipped >= way.Count - 2) break;
+        }
+
+        static TextBlock Between(string text)
+        {
+            var block = Block("NoteText");
+            (block.Text, block.TextWrapping, block.VerticalAlignment) = (text, TextWrapping.NoWrap, VerticalAlignment.Center);
+            return block;
         }
     }
 
@@ -260,30 +323,47 @@ internal sealed class MapWindow : Window
     /// <summary>The list of the disks has changed: WSL is watched or is not any more.</summary>
     internal void ShowDisks()
     {
-        disks.Children.Clear();
-        buttons.Clear();
-        foreach (var one in app.Disks)
-        {
-            var (title, stage, marks) = (Block("BodyText"), Block("NoteText"), new Marks());
-            (title.Text, title.FontWeight, stage.TextWrapping) = (one.ShortName, FontWeights.SemiBold, TextWrapping.NoWrap);
-            var button = new RadioButton { GroupName = "Disks", Content = new StackPanel { Children = { title, stage, marks } }, IsChecked = one == disk };
-            button.SetResourceReference(StyleProperty, "DiskChoice");
-            button.Checked += (_, _) => Choose(one);
-            button.Click += (_, _) => Whole(one);
-            buttons[one] = (button, title, stage, marks);
-            disks.Children.Add(button);
-        }
-        if (disk != null && buttons.ContainsKey(disk)) return;
+        disks.Fill(app.Disks);
+        if (disk != null && app.Disks.Contains(disk)) return;
         var first = app.Disks.FirstOrDefault(one => one.ShortName == app.Settings.Disk) ?? app.Disks.FirstOrDefault();
-        if (first != null) buttons[first].Button.IsChecked = true;
+        if (first != null) Choose(first);
     }
+
+    internal DiskRow Disks => disks;
+    /// <summary>The empty place of the header, by which the window is dragged.</summary>
+    internal double Free => acts.TranslatePoint(new(), this).X - disks.TranslatePoint(new(disks.ActualWidth, 0), this).X;
+
+    // The empty place by which the window is dragged is never less than this.
+    private void Fit() => disks.Fit(Math.Max(0, ActualWidth - acts.ActualWidth - 14 - 34 - 14 - 6 - 56));
+
+    /// <summary>The checks that are asked for not so often.</summary>
+    internal ContextMenu Unfold()
+    {
+        checks.Items.Clear();
+        var all = new MenuItem { Header = Speech.Text("map.check-all"), IsEnabled = app.Disks.Any(one => !one.Running) };
+        all.Click += (_, _) => { foreach (var one in app.Disks) app.Check(one); };
+        checks.Items.Add(all);
+        if (disk is { CanElevate: true, ElevationRefused: false, WithRights: false } one)
+        {
+            var rights = new MenuItem { Header = Speech.Text("map.with-rights") };
+            rights.Click += (_, _) => app.Check(one, withRights: true);
+            checks.Items.Add(rights);
+        }
+        (checks.PlacementTarget, checks.IsOpen) = (check, true);
+        return checks;
+    }
+
+    /// <summary>The disk is read anew from the beginning, with the rights now.</summary>
+    private void Restart(MapSource one) { if (one == disk) Choose(one); else Progress(); }
 
     internal async void Choose(MapSource next)
     {
-        (disk, shot, node, kinds, broken) = (next, null, null, null, false);
+        (disk, shot, node, kinds, broken, plain) = (next, null, null, null, false, false);
+        disks.Open(next);
         var mine = ++turn;
         Point(null);
         loading = false;
+        Where();
         if (next.Running) { view.Watch(); listed = -1; Progress(); return; }
         if (next.ReadAt == null) { view.Clear(); Progress(); List(); return; }
         loading = true;
@@ -298,6 +378,7 @@ internal sealed class MapWindow : Window
             node = Root;
             view.Show(node!, Order(node!));
         }
+        Where();
         Progress();
         List();
     }
@@ -315,18 +396,11 @@ internal sealed class MapWindow : Window
     /// <summary>How far every disk has got. The same number goes to the button, to the words and to the map.</summary>
     internal void Progress()
     {
-        foreach (var (one, (button, title, stage, marks)) in buttons)
-        {
-            var reading = one.Reading;
-            if (stage.Text != reading.Text) stage.Text = reading.Text;
-            marks.Share = reading.Stage == ScanStage.Reading ? reading.Share ?? 0 : null;
-            AutomationProperties.SetName(button, $"{one.ShortName}, {reading.Text}");
-        }
-        all.IsEnabled = app.Disks.Any(one => !one.Running);
+        disks.Tell();
         var now = disk?.Reading;
         var busy = now?.Stage == ScanStage.Reading;
-        (check.IsEnabled, check.Content) = (disk != null && !busy, busy ? Speech.Text("map.checking") : Speech.Text("map.check"));
-        up.IsEnabled = !busy && node?.Parent != null;
+        check.IsEnabled = disk != null && !busy;
+        Caption();
         if (busy)
         {
             if (!view.Reading)
@@ -334,6 +408,7 @@ internal sealed class MapWindow : Window
                 (shot, node, kinds, loading) = (null, null, null, false);
                 turn++;
                 view.Watch();
+                Where();
             }
             if (types.IsChecked == true) folders.IsChecked = true; // The field turns into the map of the folders.
             var finished = disk!.Finished;
@@ -344,6 +419,9 @@ internal sealed class MapWindow : Window
         Tell(now);
         Foot();
     }
+
+    // It keeps its width when the words change, or the disks would move.
+    private void Caption() => (check.MinWidth, check.Content) = (ActualWidth < Narrow ? 118 : 152, Speech.Text(disk?.Reading.Stage == ScanStage.Reading ? "map.checking" : ActualWidth < Narrow ? "map.check-short" : "map.check"));
 
     private void Tell(ScanReading? now)
     {
@@ -363,12 +441,13 @@ internal sealed class MapWindow : Window
         // Something was hidden from an ordinary user, or the last attempt has failed and the map is an old one.
         var hidden = shot is { Elevated: false } && (shot.ErrorCount > 0 || shot.UnaccountedBytes > 1L << 30) && disk!.CanElevate;
         var failed = now?.Stage == ScanStage.Failed && shot != null;
-        var words = now?.Stage == ScanStage.Reading ? "" : failed ? Speech.Text("map.failed-old", disk!.LastError!.ToString())
+        if (now?.Stage == ScanStage.Reading) plain = disk is { CanElevate: true, WithRights: false };
+        var words = now?.Stage == ScanStage.Reading || loading ? plain ? Speech.Text("map.plain") : "" : failed ? Speech.Text("map.failed-old", disk!.LastError!.ToString())
             : hidden && disk!.ElevationRefused ? Speech.Text("map.refused", Units.Bytes(shot!.UnaccountedBytes))
-            : hidden ? Speech.Text("map.hidden", Units.Bytes(shot!.UnaccountedBytes)) : "";
+            : hidden ? Speech.Text("map.hidden", Units.Bytes(shot!.UnaccountedBytes)) : plain ? Speech.Text("map.seen-all") : "";
         noteText.Text = words;
         noteAct.Content = Speech.Text("map.with-rights");
-        noteAct.Visibility = hidden && !disk!.ElevationRefused ? Visibility.Visible : Visibility.Collapsed;
+        noteAct.Visibility = (hidden || plain && (loading || now?.Stage == ScanStage.Reading)) && !disk!.ElevationRefused ? Visibility.Visible : Visibility.Collapsed;
         note.Visibility = words == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -385,6 +464,7 @@ internal sealed class MapWindow : Window
             (shot, node, kinds, broken, loading) = (tree, tree.Tree, null, false, false);
             view.Finish(node!, tree.ReadOrder);
         }
+        Where();
         Progress();
         List();
     }
@@ -394,15 +474,14 @@ internal sealed class MapWindow : Window
     {
         if (app.IsWsl(next))
         {
-            var wsl = buttons.FirstOrDefault(one => one.Key.ShortName == "WSL").Value.Button;
-            if (wsl != null) wsl.IsChecked = true;
+            if (app.Disks.FirstOrDefault(one => one.ShortName == "WSL") is { } wsl) Choose(wsl);
             return;
         }
         if (next.Children.Count == 0) return;
         node = next;
         view.Show(next, Order(next));
         Point(null);
-        up.IsEnabled = next.Parent != null;
+        Where();
         List();
     }
 
@@ -421,7 +500,7 @@ internal sealed class MapWindow : Window
             node = root;
             view.Show(root, Order(root));
             Point(null);
-            up.IsEnabled = false;
+            Where();
         }
         List();
     }
@@ -454,16 +533,17 @@ internal sealed class MapWindow : Window
         if (disk?.Reading is { Stage: ScanStage.Reading } now)
         {
             name.Text = now.Files == 0 ? Speech.Text("map.starting", Phrases.Letter(disk.ShortName)) : Speech.Text("map.reading", Phrases.Letter(disk.ShortName));
-            path.Text = disk.CurrentPath ?? "";
+            full.Text = disk.CurrentPath ?? "";
             size.Text = now.UsedBytes > 0 ? Speech.Text("map.read-of", now.Text, Units.Bytes(now.Bytes), Units.Bytes(now.UsedBytes)) : now.Text;
             return;
         }
         if (node == null && loading) return;
-        if ((pointed ?? node) is not { } at) { (name.Text, path.Text, size.Text) = ("", "", ""); return; }
+        if ((pointed ?? node) is not { } at) { (name.Text, full.Text, size.Text) = ("", "", ""); return; }
         name.Text = at.Parent == null ? disk!.ShortName : at.DisplayName;
-        path.Text = at.FullPath;
+        full.Text = at.FullPath;
         var files = at.IsDirectory || at.Kind == "o" ? Speech.Text("files", Phrase.Number(at.Files)) : "";
         size.Text = files == "" ? Units.Bytes(at.Size) : Speech.Text("map.size-files", Units.Bytes(at.Size), files);
+        if (at.Parent == null && disk!.Reading is { Stage: ScanStage.Read } known) size.Text = Speech.Text("map.size-files", size.Text, known.Text);
     }
 
     /// <summary>What is inside, by folders or by types. While a disk is being read, its folders get their weight one after another and stay in their places.</summary>

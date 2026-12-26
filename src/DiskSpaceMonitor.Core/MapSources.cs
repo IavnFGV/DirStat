@@ -63,6 +63,8 @@ public abstract class MapSource
     public virtual bool CanElevate => false;
     /// <summary>The user has refused them, so they are not asked for again until the program starts anew.</summary>
     public virtual bool ElevationRefused => false;
+    /// <summary>It is being read just now with the rights of the administrator.</summary>
+    public virtual bool WithRights => false;
     public abstract void StartScan(bool tryAdmin);
     /// <summary>Counters of the running scan, asked only while it runs.</summary>
     protected abstract (long Files, long Bytes, long Used) Counters { get; }
@@ -170,6 +172,7 @@ public sealed class WindowsMapSource : MapSource
     public override string CachePath { get; }
     public override bool CanElevate => !WindowsTreeScanner.IsElevated();
     public override bool ElevationRefused => adminDeclined;
+    public override bool WithRights => Running && helper is not null;
     public override string? CurrentPath => Progress?.CurrentPath;
     public override IReadOnlyList<string> Tops => parts?.Tops ?? localProgress?.Tops ?? [];
     public override IReadOnlyList<DiskTreeNode> Finished
@@ -182,6 +185,7 @@ public sealed class WindowsMapSource : MapSource
         }
     }
     public override IReadOnlyList<long> Kinds => Progress is { } progress ? [.. progress.Kinds] : [];
+    private CancellationTokenSource? localStop;
     private string ProgressPath => CachePath + ".progress";
     private string ErrorPath => CachePath + ".error";
 
@@ -222,9 +226,18 @@ public sealed class WindowsMapSource : MapSource
     /// Elevated already: scan here. With tryAdmin ask UAC for a helper process; if the user
     /// declines (or it fails), scan without admin rights.
     /// </summary>
+    /// <remarks>A scan without the rights goes on until the user has agreed, and only then gives way to the one with them.</remarks>
     public override void StartScan(bool tryAdmin)
     {
-        if (Running) return;
+        if (Running)
+        {
+            if (!tryAdmin || adminDeclined || helper is not null || WindowsTreeScanner.IsElevated()) return;
+            var stop = localStop;
+            if (!TryStartHelper()) return;
+            stop?.Cancel();
+            LastError = null;
+            return;
+        }
         LastError = null;
         usedBytes = WindowsTreeScanner.Used(root) ?? 0;
         if (WindowsTreeScanner.IsElevated()) { StartLocal(elevated: true); return; }
@@ -270,17 +283,20 @@ public sealed class WindowsMapSource : MapSource
         helper = null;
         parts = null;
         var progress = localProgress = new ScanProgress();
+        var stop = (localStop = new CancellationTokenSource()).Token;
         logger.Info($"Tree scan of {root} started in-process; elevated={elevated}");
         localScan = Task.Run(() =>
         {
             try
             {
                 var backup = elevated && WindowsTreeScanner.EnableBackupPrivilege();
-                var snapshot = WindowsTreeScanner.Scan(root, progress, CancellationToken.None);
+                var snapshot = WindowsTreeScanner.Scan(root, progress, stop);
+                stop.ThrowIfCancellationRequested();
                 snapshot.BackupPrivilege = backup;
                 snapshot.Save(CachePath);
                 logger.Info($"Tree scan of {root} finished; files={snapshot.ScannedFiles}; seconds={snapshot.DurationSeconds}; errors={snapshot.ErrorCount}");
             }
+            catch (OperationCanceledException) { logger.Info($"Tree scan of {root} gave way to one with admin rights"); }
             catch (Exception ex)
             {
                 LastError = new("scan.failed", ex.Message);
