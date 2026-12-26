@@ -7,8 +7,10 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using BusyGarden.Wpf;
 using DiskSpaceMonitor;
 
@@ -46,7 +48,7 @@ internal sealed class MapWindow : Window
     private DiskTreeSnapshot? shot;
     private DiskTreeNode? node, pointed, kinds; // Kinds: the open disk by types, made when it is asked for.
     private int turn, listed = -1; // Turn: an answer that comes too late belongs to another disk.
-    private bool ending, loading, broken, plain; // Plain: this reading goes without the rights of the administrator, and that has been said.
+    private bool ending, loading, slow, broken, plain, rights; // Plain: this reading goes without the rights of the administrator, rights: with them; that has been said.
 
     internal MapWindow(App app)
     {
@@ -96,7 +98,13 @@ internal sealed class MapWindow : Window
         acts.SizeChanged += (_, _) => Fit();
         SizeChanged += (_, _) => { below!.Height = ActualHeight < 680 ? 96 : 148; Caption(); };
 
-        noteAct.Click += (_, _) => { if (disk != null) app.Check(disk, withRights: true); };
+        noteAct.Click += (_, _) =>
+        {
+            if (disk == null) return;
+            noteAct.IsEnabled = false; // Windows asks now, and a second click must not ask again.
+            app.Check(disk, withRights: true);
+            Progress();
+        };
         noteText.VerticalAlignment = VerticalAlignment.Center;
         note.SetResourceReference(StyleProperty, "MessageBar");
         DockPanel.SetDock(noteAct, Dock.Right);
@@ -202,7 +210,48 @@ internal sealed class MapWindow : Window
     }
 
     /// <summary>Out of the icon near the clock.</summary>
-    internal void Open() => FrameFlight.Open(this, sign, app.NearClock);
+    internal void Open() => FrameFlight.Open(this, sign, app.NearClock, show: Appear);
+
+    private bool painted;
+
+    /// <summary>Shows the window, which FrameFlight keeps cloaked. Windows takes no pictures of a cloaked window that has none yet, so the first time an empty one
+    /// would be seen for a moment. Its first picture is taken beyond the edge of the screens; later it keeps the last one.</summary>
+    private void Appear()
+    {
+        Show();
+        if (painted) return;
+        painted = true;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (!GetWindowRect(handle, out var place)) return;
+        SetWindowPos(handle, 0, place.Left, GetSystemMetrics(ScreensTop) + GetSystemMetrics(ScreensHeight) + 100, 0, 0, NoSize | OnlyMove);
+        WindowFrame.Cloak(this, false);
+        Drawn();
+        WindowFrame.Cloak(this, true); // It is not for this method to say when the window is seen.
+        SetWindowPos(handle, 0, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, OnlyMove);
+    }
+
+    /// <summary>Waits until the window is drawn: that is done by another thread.</summary>
+    private void Drawn()
+    {
+        var (wait, frames) = (new DispatcherFrame(), 0);
+        void Count(object? sender, EventArgs e) => wait.Continue = ++frames < 3; // The third is asked for when the first is ready.
+        var late = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Send, (_, _) => wait.Continue = false, Dispatcher);
+        CompositionTarget.Rendering += Count;
+        try { Dispatcher.PushFrame(wait); }
+        finally
+        {
+            CompositionTarget.Rendering -= Count;
+            late.Stop();
+        }
+        for (var i = 0; i < 2; i++) _ = DwmFlush(); // And until Windows has taken the picture.
+    }
+
+    private const int ScreensTop = 77, ScreensHeight = 79, NoSize = 1, OnlyMove = 0x14; // No other place among the windows, no activation.
+    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Edges place);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
+    [DllImport("dwmapi.dll")] private static extern int DwmFlush();
 
     internal void CloseForGood()
     {
@@ -356,9 +405,25 @@ internal sealed class MapWindow : Window
     /// <summary>The disk is read anew from the beginning, with the rights now.</summary>
     private void Restart(MapSource one) { if (one == disk) Choose(one); else Progress(); }
 
-    internal async void Choose(MapSource next)
+    /// <summary>How long a map may be on its way before that is said: said at once, the words would only flash.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
+    /// <summary>The chosen disk is on the map, or there is nothing to wait for.</summary>
+    internal Task Ready { get; private set; } = Task.CompletedTask;
+
+    internal void Choose(MapSource next) => Ready = Take(next);
+
+    private async void Wait(int mine)
     {
-        (disk, shot, node, kinds, broken, plain) = (next, null, null, null, false, false);
+        await Task.Delay(Patience);
+        if (mine != turn || !loading) return;
+        slow = true;
+        Progress();
+    }
+
+    private async Task Take(MapSource next)
+    {
+        (disk, shot, node, kinds, broken, plain, rights) = (next, null, null, null, false, false, false);
         disks.Open(next);
         var mine = ++turn;
         Point(null);
@@ -366,11 +431,12 @@ internal sealed class MapWindow : Window
         Where();
         if (next.Running) { view.Watch(); listed = -1; Progress(); return; }
         if (next.ReadAt == null) { view.Clear(); Progress(); List(); return; }
-        loading = true;
+        (loading, slow) = (true, false);
         Progress();
+        Wait(mine);
         var tree = await Load(next);
         if (mine != turn) return;
-        loading = false;
+        (loading, slow) = (false, false);
         if (tree == null) { broken = true; view.Clear(); }
         else
         {
@@ -427,9 +493,9 @@ internal sealed class MapWindow : Window
     {
         var (title, more) = now switch
         {
-            null => (Speech.Text("map.no-disks"), ""),
+            null => (Speech.Text("map.no-disks"), Speech.Text("map.no-disks-more")),
             { Stage: ScanStage.Reading } => ("", ""),
-            _ when loading => ("", ""),
+            _ when loading => (slow ? Speech.Text("map.opening") : "", ""),
             { Stage: ScanStage.Failed } when shot == null => (Speech.Text("map.failed"), disk!.LastError?.ToString() ?? ""),
             _ when broken => (Speech.Text("map.broken"), Speech.Text("map.broken-more")),
             _ when shot != null => ("", ""),
@@ -441,13 +507,16 @@ internal sealed class MapWindow : Window
         // Something was hidden from an ordinary user, or the last attempt has failed and the map is an old one.
         var hidden = shot is { Elevated: false } && (shot.ErrorCount > 0 || shot.UnaccountedBytes > 1L << 30) && disk!.CanElevate;
         var failed = now?.Stage == ScanStage.Failed && shot != null;
-        if (now?.Stage == ScanStage.Reading) plain = disk is { CanElevate: true, WithRights: false };
-        var words = now?.Stage == ScanStage.Reading || loading ? plain ? Speech.Text("map.plain") : "" : failed ? Speech.Text("map.failed-old", disk!.LastError!.ToString())
+        var going = now?.Stage == ScanStage.Reading;
+        if (going) (plain, rights) = (disk is { CanElevate: true, WithRights: false }, disk!.WithRights);
+        // It stays from the beginning of a reading to the end, or the map would change its size.
+        var words = going || loading ? rights ? Speech.Text("map.with") : plain ? Speech.Text("map.plain") : "" : failed ? Speech.Text("map.failed-old", disk!.LastError!.ToString())
             : hidden && disk!.ElevationRefused ? Speech.Text("map.refused", Units.Bytes(shot!.UnaccountedBytes))
-            : hidden ? Speech.Text("map.hidden", Units.Bytes(shot!.UnaccountedBytes)) : plain ? Speech.Text("map.seen-all") : "";
+            : hidden ? Speech.Text("map.hidden", Units.Bytes(shot!.UnaccountedBytes)) : rights ? Speech.Text("map.with-done") : plain ? Speech.Text("map.seen-all") : "";
         noteText.Text = words;
         noteAct.Content = Speech.Text("map.with-rights");
-        noteAct.Visibility = (hidden || plain && (loading || now?.Stage == ScanStage.Reading)) && !disk!.ElevationRefused ? Visibility.Visible : Visibility.Collapsed;
+        noteAct.Visibility = (hidden || (plain || rights) && (loading || going)) && !disk!.ElevationRefused ? Visibility.Visible : Visibility.Collapsed;
+        noteAct.IsEnabled = !(rights && (loading || going)); // Pressed, it stands where it was while its work goes on.
         note.Visibility = words == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -523,7 +592,7 @@ internal sealed class MapWindow : Window
     {
         if ((pointed ?? node)?.FullPath is not { Length: > 0 } at) return;
         try { Clipboard.SetText(at); }
-        catch (ExternalException) { return; } // Another program holds the clipboard.
+        catch (ExternalException) { size.Text = Speech.Text("map.not-copied"); return; } // Another program holds the clipboard.
         size.Text = Speech.Text("map.copied");
     }
 
@@ -586,6 +655,7 @@ internal sealed class MapWindow : Window
             void On() { view.Point(at); Point(at); }
             void Off() { view.Point(null); Point(null); }
             button.Click += (_, _) => Open(at);
+            button.PreviewMouseLeftButtonDown += (_, e) => e.Handled = e.ClickCount > 1; // After the first click another folder may lie here.
             button.MouseEnter += (_, _) => On();
             button.MouseLeave += (_, _) => Off();
             button.GotKeyboardFocus += (_, _) => On();

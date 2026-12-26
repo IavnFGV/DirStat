@@ -30,7 +30,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private (string, PlantPose, bool)? near;
     private string? found;
     private MapSource? asking;
-    private bool closing, pretended, told;
+    private bool closing, pretended, told, wanted;
 
     internal AppSettings Settings { get; private set; } = new();
     internal MonitorConfig Config { get; private set; } = new();
@@ -105,12 +105,17 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         watch.Tick += (_, _) => Look();
 
         old = demo || AppFolder.Mark != "" ? null : new OldCopy(); // A trial with its own data is not in the way of the earlier program.
-        if (services.Install.TakeResult(updated) is var (version, failed))
-            Say(failed == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"), failed ?? Speech.Text("hint.updated-more", version.Product, version.Build));
+        var result = services.Install.TakeResult(updated);
+        if (result?.Error is { } failed)
+        {
+            ShowSettings(null, SettingsWindow.Update);
+            settings!.Failed(failed);
+        }
+        else if (result?.Version is { } version) Say(Speech.Text("hint.updated"), Speech.Text("hint.updated-more", version.Product, version.Build));
         else if (old?.Runs == true) Say(Speech.Text("hint.old"), Speech.Text("hint.old-more"));
         else if (problem != null) Say(Speech.Text("hint.config"), problem.ToString());
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"));
-        if (demo) ShowMap();
+        if (demo && result?.Error == null || wanted) ShowMap();
         services.Start();
         services.Run.Ready();
         found ??= "made up";
@@ -240,7 +245,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         {
             reading.Remove(disk);
             services.Log("disk_read", error);
-            Say(Speech.Text("map.failed"), Speech.Text("map.failed-more"));
+            Say(Speech.Text("map.failed"), Speech.Text("scan.failed"));
             return;
         }
         finally { asking = null; }
@@ -272,7 +277,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         Poll();
     }
 
-    internal async void RestartAgent()
+    internal async Task RestartAgent()
     {
         if (agent == null) return;
         await agent.RestartAsync();
@@ -424,11 +429,18 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         ];
     }
 
-    internal void ShowMap()
+    internal async void ShowMap()
     {
-        if (tray == null || closing) return; // A second copy may ask before this one is ready.
+        if (closing) return;
+        if (menu == null) { wanted = true; return; } // A second copy may ask before this one is ready.
         hint?.Leave();
         map ??= MakeMap();
+        if (!map.IsVisible && !map.Ready.IsCompleted)
+        {
+            // The window comes with its map in it: a little later, but without an empty one first.
+            await Task.WhenAny(map.Ready, Task.Delay(MapWindow.Patience));
+            if (closing) return;
+        }
         if (map.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(map); // Also over the whole screen, if it was.
         map.Open();
     }

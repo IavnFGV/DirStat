@@ -65,13 +65,13 @@ internal sealed class Services : IDisposable
 
     internal void Told() => Checked?.Invoke();
 
-    /// <summary>After a failure: only the way to a new version and to the developer.</summary>
-    internal int Rescue()
+    /// <summary>After a failure, or when the copy that runs does not answer: only the way to a new version and to the developer.</summary>
+    internal int Rescue(bool hung)
     {
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose };
         Speech.Load(typeof(Services).Assembly);
         Theme.Attach(app, "sunflower");
-        return app.Run(new RescueWindow(Phrases.Name, Source, Feedback, Speech.Text("feedback.journal")));
+        return app.Run(new RescueWindow(Phrases.Name, Source, Feedback, Speech.Text("feedback.journal"), hung));
     }
 
     public void Dispose() => schedule.Dispose();

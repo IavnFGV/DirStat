@@ -136,7 +136,7 @@ public sealed class WslMapSource : MapSource
         }
         if (pendingRequest is not null && !Pending) pendingRequest = null;
         if (agent.State == AgentState.Unavailable) return; // keep the reason on screen
-        LastError = status?.State == "error" && !Pending ? new("scan.failed-wsl", status.Error ?? "") : null;
+        LastError = status?.State == "error" && !Pending ? new("scan.failed-wsl") : null; // The reason is in the log of the helper.
     }
 
     public override void StartScan(bool tryAdmin)
@@ -206,7 +206,7 @@ public sealed class WindowsMapSource : MapSource
                 if (code is not 0)
                 {
                     var detail = File.Exists(ErrorPath) ? File.ReadAllText(ErrorPath) : $"code {code?.ToString() ?? "?"}";
-                    LastError = new("scan.failed", detail);
+                    LastError = new("scan.failed"); // The reason is for the log: the words of Windows help nobody.
                     logger.Error($"Elevated tree scan of {root} failed: {detail}");
                 }
                 else logger.Info($"Elevated tree scan of {root} finished");
@@ -299,7 +299,7 @@ public sealed class WindowsMapSource : MapSource
             catch (OperationCanceledException) { logger.Info($"Tree scan of {root} gave way to one with admin rights"); }
             catch (Exception ex)
             {
-                LastError = new("scan.failed", ex.Message);
+                LastError = new("scan.failed");
                 logger.Error($"Tree scan of {root} failed", ex);
             }
         });
