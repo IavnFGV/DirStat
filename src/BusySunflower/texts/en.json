@@ -15,7 +15,7 @@
   "config.unread": "The file with the limits could not be read, the usual ones are in use.",
   "disks.free-of": "{0} free of {1}",
   "disks.silent": "The disk does not answer",
-  "feedback.journal": "The journal has only the times of the disk checks, how they ended, and errors. It has no names of files, folders or disks.",
+  "feedback.journal": "The journal has the starts of the program, the chosen settings, the versions of Windows and WSL, the sizes of the screens, the times of the disk checks and errors. It has no names of files, folders or disks.",
   "files": "files: {0}",
   "files.thousands": "{0}K files",
   "hint.config": "The limits were reset",

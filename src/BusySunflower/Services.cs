@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 using BusyGarden.Support;
 using BusyGarden.Wpf;
 using BusyGarden.Wpf.Pages;
@@ -14,6 +13,7 @@ internal sealed class Services : IDisposable
 
     internal AppInfo App { get; }
     internal Journal Journal { get; }
+    internal RunLog Run { get; }
     internal UpdateChecker Checker { get; }
     internal UpdateDownload Download { get; }
     internal UpdateInstall Install { get; }
@@ -37,13 +37,14 @@ internal sealed class Services : IDisposable
             InstallRoot = Path.GetDirectoryName(folder) ?? folder,
             ExeName = "BusySunflower.exe",
         };
-        Journal = new Journal(App);
-        Checker = new UpdateChecker(App);
+        Journal = new Journal(App with { DataFolder = AppFolder.Usual });
+        Run = new RunLog(Journal, demo);
+        Checker = new UpdateChecker(App, new TimedNet(Run));
         schedule = new UpdateSchedule(Checker, () => Daily());
         schedule.Checked += Find;
-        Download = new UpdateDownload(App, Journal);
+        Download = new UpdateDownload(App, Journal, new TimedNet(Run));
         Install = new UpdateInstall(App, Journal, demo);
-        Feedback = new Feedback(App, Journal);
+        Feedback = new Feedback(App, Journal, new TimedNet(Run));
     }
 
     internal bool HasUpdate => Checker.State == UpdateState.Available;
@@ -77,8 +78,7 @@ internal sealed class Services : IDisposable
 
     /// <param name="problem">A word of the program, never a text from outside: that one may hold a path or a name.</param>
     /// <param name="more">Numbers and choices, never names of files, folders or disks.</param>
-    internal void Log(string operation, string? problem = null, params (string Name, object Value)[] more) => Journal.Add(new JournalEvent(Guid.NewGuid().ToString(), problem == null ? "succeeded" : "failed",
-        operation, problem == null ? null : new EventError(problem, null, null), Attributes: more.Length == 0 ? null : more.ToDictionary(one => one.Name, one => JsonSerializer.SerializeToElement(one.Value))));
+    internal void Log(string operation, string? problem = null, params (string Name, object Value)[] more) => Run.Add(operation, problem == null ? null : new EventError(problem, null, null), more);
 
-    internal void Log(string operation, Exception error) => Journal.Add(new JournalEvent(Guid.NewGuid().ToString(), "failed", operation, Crash.Describe(error)));
+    internal void Log(string operation, Exception error) => Run.Add(operation, Crash.Describe(error));
 }

@@ -53,7 +53,7 @@ The data are in `%LOCALAPPDATA%\DiskSpaceMonitor`. They stay when the program is
 
 - **Update:** the installed version, the new one, what has changed, and the button to update. The program asks GitHub for the list of versions after the start, once a day and when you open this page. Its own check can be turned off there. It downloads only when you press the button.
 - **Write to the developer:** a message goes only when you press the button, and you see everything in it first. If it cannot be sent, the archive is saved to the disk.
-- **The journal** has only the times of the disk checks, how they ended, and errors. It has no names of files, folders or disks. The maps of the disks are never sent.
+- **The journal** has the starts of the program, the chosen settings, the versions of Windows and WSL, the sizes of the screens, the times of the disk checks and errors. It has no names of files, folders or disks. The maps of the disks are never sent.
 - **On the network** the program talks only to GitHub and to the feedback server of the author.
 
 ## Why Sunflower

@@ -43,6 +43,8 @@ public sealed class WslAgentManager : IDisposable
 
     public AgentState State { get; private set; } = AgentState.Starting;
     public Phrase Status => lastReadError is null ? status : new("wsl.bad-answer");
+    /// <summary>How the last agent ended, or null.</summary>
+    public int? LastExit { get; private set; }
     public string? Distribution { get; private set; }
     public string TreePath { get; }
 
@@ -96,6 +98,7 @@ public sealed class WslAgentManager : IDisposable
         if (process is { HasExited: true } finished)
         {
             var code = finished.ExitCode;
+            LastExit = code;
             finished.Dispose();
             process = null;
             // The agent may have decided to leave just before it could see a fresh request.

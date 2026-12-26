@@ -19,7 +19,7 @@ internal static class Pictures
     /// <param name="then">The tests go on with the same windows: a process can have only one Application.</param>
     internal static int Make(string folder, Func<App, MapWindow, SettingsWindow, Task>? then = null, bool all = true)
     {
-        AppFolder.Path = Path.Combine(Path.GetTempPath(), "busy-sunflower-pictures");
+        AppFolder.Path = AppFolder.Usual = Path.Combine(Path.GetTempPath(), "busy-sunflower-pictures");
         Directory.CreateDirectory(folder);
         using var services = new Services(demo: true);
         var app = new App(services, demo: true, updated: false) { Still = true };
