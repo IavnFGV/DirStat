@@ -26,6 +26,19 @@ internal sealed class DemoDisk : MapSource
     /// <summary>For pictures: how far it has been read, whatever the time is.</summary>
     internal double? Held { get; set; }
 
+    /// <summary>For tests: a real map is opened not at once, and an ordinary user does not see all of the disk.</summary>
+    internal int Slow { get; set; }
+    internal bool Partly { get; set; }
+    public override bool CanElevate => Partly;
+
+    internal async Task<DiskTreeSnapshot> Open()
+    {
+        if (Slow > 0) await Task.Delay(Slow);
+        var disk = Load();
+        (disk.Elevated, disk.ErrorCount) = (Partly ? false : null, Partly ? 1 : 0);
+        return disk;
+    }
+
     private double? At => Held ?? (began is { } from ? (Animations.Now - from) / seconds : null);
 
     public override bool Running

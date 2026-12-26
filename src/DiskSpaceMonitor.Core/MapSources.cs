@@ -211,7 +211,9 @@ public sealed class WindowsMapSource : MapSource
         }
     }
 
-    private ScanProgress? Progress => helper is not null ? WindowsTreeScanner.ReadProgress(ProgressPath) : localProgress;
+    // The file is sometimes being replaced just now: the last news stand then, and nothing falls back to the beginning.
+    private ScanProgress? Progress => helper is null ? localProgress : helperProgress = WindowsTreeScanner.ReadProgress(ProgressPath) ?? helperProgress;
+    private ScanProgress? helperProgress;
 
     protected override (long Files, long Bytes, long Used) Counters =>
         Progress is { } progress ? (Interlocked.Read(ref progress.Files), Interlocked.Read(ref progress.Bytes), usedBytes) : default;
@@ -237,11 +239,13 @@ public sealed class WindowsMapSource : MapSource
             try { File.Delete(ErrorPath); File.Delete(ProgressPath); File.Delete(ScanParts.PathOf(CachePath)); } catch (IOException) { }
             var info = new ProcessStartInfo(Environment.ProcessPath!)
             {
-                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
+                // A trial run may go the same way without the question of Windows.
+                UseShellExecute = true, Verb = Environment.GetEnvironmentVariable("BUSY_SUNFLOWER_PLAIN_HELPER") == "1" ? "" : "runas", WindowStyle = ProcessWindowStyle.Hidden,
                 // "C:" not "C:\": a trailing backslash before a quote would escape it.
                 Arguments = $"{WindowsTreeScanner.ScanArgument} {root.TrimEnd('\\')} --output \"{CachePath}\""
             };
             helper?.Dispose();
+            helperProgress = null;
             helper = Process.Start(info);
             helperFailedReported = false;
             parts = new(CachePath);

@@ -59,6 +59,8 @@ internal sealed class MapView : FrameworkElement
     internal Func<DiskTreeNode, bool> IsDisk { get; set; } = _ => false;
 
     internal bool Reading => scene is Scene.Reading;
+    /// <summary>The flowers are turning into the map.</summary>
+    internal bool Closing => scene is Scene.Closing;
     internal long Frames { get; private set; }
     /// <summary>Flowers on the field now.</summary>
     internal int Flowers => this.field?.Up ?? 0;
