@@ -287,6 +287,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (Theme == null)
         {
             Prepare();
+            watch.Tick += (_, _) => Look();
             services.Checked += Fill;
             Tell();
             Speech.Changed += Tell;

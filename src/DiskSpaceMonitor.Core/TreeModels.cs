@@ -18,6 +18,10 @@ public sealed class DiskTreeNode
     [JsonPropertyName("c")] public List<DiskTreeNode> Children { get; set; } = new();
     [JsonIgnore] public DiskTreeNode? Parent { get; private set; }
     [JsonIgnore] internal long[]? KindSums { get; set; }
+    /// <summary>In the tree by kinds: the kind of everything here.</summary>
+    [JsonIgnore] public FileKind? Group { get; init; }
+    /// <summary>In the tree by kinds: the same file in its folder.</summary>
+    [JsonIgnore] public DiskTreeNode? Real { get; init; }
     [JsonIgnore] public bool IsDirectory => Kind == "d";
 
     [JsonIgnore]
@@ -34,7 +38,7 @@ public sealed class DiskTreeNode
     /// <summary>Small neighbours that lie on the map as one block. It is not among the children of the folder.</summary>
     internal static DiskTreeNode Rest(DiskTreeNode parent, IEnumerable<DiskTreeNode> small)
     {
-        var rest = new DiskTreeNode { Kind = "o", Parent = parent, KindSums = new long[FileKinds.Count] };
+        var rest = new DiskTreeNode { Kind = "o", Parent = parent, Group = parent.Group, KindSums = new long[FileKinds.Count] };
         foreach (var one in small)
         {
             rest.Size += one.Size;
@@ -50,6 +54,8 @@ public sealed class DiskTreeNode
     {
         get
         {
+            if (Real != null) return Real.FullPath;
+            if (Group != null) return ""; // A kind lies in no folder.
             var names = new List<string>();
             for (var node = Kind is "o" or "u" ? Parent ?? this : this; node is not null; node = node.Parent) names.Add(node.Name);
             names.Reverse();

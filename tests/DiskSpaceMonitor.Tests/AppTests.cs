@@ -159,7 +159,7 @@ internal static class AppTests
         app.Check(disk, withRights: true);
         for (var i = 0; i < 30 && ended.Count == 0; i++) await Task.Delay(100);
         app.Ended -= End;
-        Check(ended.Count == 1 && ended[0] > 2, "the reading has not ended while Windows asks for the rights");
+        Check(ended.Count == 1 && ended[0] > 2, $"the reading has not ended while Windows asks for the rights: {string.Join(' ', ended.Select(one => one.ToString("0.0")))}");
         for (var i = 0; i < 80 && app.Disks[2].Running; i++) await Task.Delay(100);
         await Task.Delay(600);
     }
@@ -179,6 +179,16 @@ internal static class AppTests
         map.Whole(disks[0]);
         await Pictures.Settle();
         Check(map.Node!.Parent == null, "the button of the disk leads back to the whole disk");
+        map.ByTypes(true);
+        await Pictures.Settle();
+        Check(map.Node!.Children[0].Group != null && map.Node.Children.All(one => one.Kind == "u" || one.IsDirectory) && Says(map, "Видео и звук"), "the map by types");
+        map.Open(map.Node.Children.First(one => one.Group == FileKind.Video));
+        await Pictures.Settle();
+        Check(map.Node.Group == FileKind.Video && map.Node.Children.SelectMany(type => type.Children).All(file => file.Group == FileKind.Video), "only the films");
+        map.Whole(disks[0]);
+        map.ByTypes(false);
+        await Pictures.Settle();
+        Check(map.Node!.Group == null && map.Node.Parent == null && map.Node.Children[0].Group == null, "and back by folders");
 
         // The requirement: how far every disk has got is seen for all of them, without animation and with it.
         (disks[0].Held, disks[1].Held, disks[2].Held) = (.5, .25, .125);
