@@ -86,7 +86,7 @@ def main():
                 process, name = start(), f'{theme}{"-animation" if animation else ""}'
                 try:
                     fine &= opening(process, screen, f'{name}-first', folder)
-                    for again in range(1 if animation else 5):
+                    for again in range(1 if animation else 10):
                         USER.PostMessageW(w.HWND(window(process)[0]), 0x10, 0, 0)  # The cross only hides it.
                         limit = time.perf_counter() + 10
                         while window(process) and time.perf_counter() < limit: time.sleep(.05)

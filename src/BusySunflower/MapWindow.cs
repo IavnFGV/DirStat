@@ -7,10 +7,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
-using System.Windows.Threading;
 using BusyGarden.Wpf;
 using DiskSpaceMonitor;
 
@@ -217,53 +215,14 @@ internal sealed class MapWindow : Window
         _ = FrameFlight.Open(this, sign, app.NearClock, show: flies || IsVisible ? null : Appear);
     }
 
-    private bool away; // Away: beyond the edge of the screens for a moment.
+    private bool away; // Beyond the edge of the screens for a moment.
 
-    /// <summary>Without a flight. FrameFlight shows the window cloaked and soon uncloaks it, but its first picture may come later than that, and an empty window
-    /// would be seen for a moment. So it is uncloaked beyond the edge of the screens and comes to its place when it is drawn. tests/first_frame.py looks at that.</summary>
     private async void Appear()
     {
-        Show();
-        var handle = new WindowInteropHelper(this).Handle;
-        if (away || !GetWindowRect(handle, out var place)) return;
         away = true;
-        SetWindowPos(handle, 0, place.Left, GetSystemMetrics(ScreensTop) + GetSystemMetrics(ScreensHeight) + 100, 0, 0, NoSize | OnlyMove);
-        try
-        {
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle); // It is uncloaked before that.
-            await Drawn();
-        }
-        finally
-        {
-            SetWindowPos(handle, 0, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, OnlyMove);
-            away = false;
-        }
+        try { await FirstFrame.Show(this, HeaderHeight); }
+        finally { away = false; }
     }
-
-    /// <summary>Until the window is drawn, by another thread. Of a hidden window Windows may have thrown the picture away, and WPF draws only what has changed: so all of it changes a little.</summary>
-    private async Task Drawn()
-    {
-        var all = (UIElement)Content;
-        all.Opacity = .999;
-        var (ready, frames) = (new TaskCompletionSource(), 0);
-        void Count(object? sender, EventArgs e)
-        {
-            if (++frames == 2) all.Opacity = 1;
-            if (frames == 5) ready.TrySetResult(); // The next is asked for when the one before is ready.
-        }
-        CompositionTarget.Rendering += Count;
-        await Task.WhenAny(ready.Task, Task.Delay(1000));
-        CompositionTarget.Rendering -= Count;
-        all.Opacity = 1;
-        for (var i = 0; i < 2; i++) _ = DwmFlush(); // And until Windows has taken the picture.
-    }
-
-    private const int ScreensTop = 77, ScreensHeight = 79, NoSize = 1, OnlyMove = 0x14; // No other place among the windows, no activation.
-    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Edges place);
-    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, int flags);
-    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int what);
-    [DllImport("dwmapi.dll")] private static extern int DwmFlush();
 
     internal void CloseForGood()
     {
