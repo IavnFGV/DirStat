@@ -149,7 +149,7 @@ def parse_du(path, returncode, stdout, stderr):
     errors = [line for line in stderr.splitlines() if line.strip()]
     first = errors[0] if errors else f'du exit {returncode}'
     return {'path': str(path), 'sizeGiB': size,
-            'error': f'Частично: не прочитано {len(errors)} объектов, размер занижен. {first}'[:200]}
+            'error': f'Partly: {len(errors)} objects not read. {first}'[:200]}
 
 
 def analyze():

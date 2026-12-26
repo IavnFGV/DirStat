@@ -25,30 +25,29 @@ public sealed class MonitorConfig
     /// Never throws because of the file. A broken one is kept as config.broken.json and replaced with
     /// defaults, so the problem is reported once; one that cannot be read at all is left alone.
     /// </summary>
-    public static MonitorConfig Load(string path, out string? problem)
+    public static MonitorConfig Load(string path, out Phrase? problem)
     {
         problem = null;
         if (!File.Exists(path)) return SaveDefault(path);
         try { return Parse(File.ReadAllText(path)); }
         catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
-            problem = $"Ошибка в config.json: {ex.Message} Работаю с обычными настройками";
+            problem = new("config.broken");
             try
             {
                 var broken = DataMigration.FreeName(Path.Combine(Path.GetDirectoryName(path)!, "config.broken.json"));
                 File.Move(path, broken);
-                problem += $", прежний файл сохранён как {Path.GetFileName(broken)}.";
+                problem = new("config.broken-kept", Path.GetFileName(broken));
             }
             catch (Exception move) when (move is IOException or UnauthorizedAccessException)
             {
-                problem += ".";
                 return CreateDefault(); // Not saved: that would overwrite the only copy.
             }
             return SaveDefault(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problem = $"Не удалось прочитать config.json: {ex.Message} Работаю с обычными настройками.";
+            problem = new("config.unread");
             return CreateDefault();
         }
     }
@@ -56,22 +55,37 @@ public sealed class MonitorConfig
     private static MonitorConfig SaveDefault(string path)
     {
         var config = CreateDefault();
+        config.Save(path); // The defaults work without a file too.
+        return config;
+    }
+
+    /// <returns>False when the disk did not take it.</returns>
+    public bool Save(string path)
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(config, JsonOptions.Pretty));
+            File.WriteAllText(path + ".new", JsonSerializer.Serialize(this, JsonOptions.Pretty));
+            File.Move(path + ".new", path, true);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The defaults work without a file too. */ }
-        return config;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>The limits of the first start; the disks and the rest stay.</summary>
+    public void ResetChoices()
+    {
+        var fresh = new MonitorConfig();
+        (WarningFreeGiB, CriticalFreeGiB, EmergencyFreeGiB, WslEnabled) = (fresh.WarningFreeGiB, fresh.CriticalFreeGiB, fresh.EmergencyFreeGiB, fresh.WslEnabled);
     }
 
     private static MonitorConfig Parse(string json)
     {
-        var loaded = JsonSerializer.Deserialize<MonitorConfig>(json, JsonOptions.Default) ?? throw new InvalidDataException("Пустая конфигурация.");
+        var loaded = JsonSerializer.Deserialize<MonitorConfig>(json, JsonOptions.Default) ?? throw new InvalidDataException("Empty");
         if (loaded.Drives is null || loaded.Drives.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(loaded.WslDistribution) ||
             loaded.WslAgentIntervalSeconds < 2 || loaded.HistoryRetentionDays is < 1 or > 36500 || loaded.AlertCooldownMinutes < 0 ||
             loaded.EmergencyFreeGiB < 0 || loaded.CriticalFreeGiB < loaded.EmergencyFreeGiB || loaded.WarningFreeGiB < loaded.CriticalFreeGiB || loaded.RapidGrowthGiBPerMinute < 0)
-            throw new InvalidDataException("Некорректные диски, пороги или интервалы.");
+            throw new InvalidDataException("Out of range");
         return loaded;
     }
 }
@@ -130,9 +144,9 @@ public sealed class WslSnapshot
 
     public static WslSnapshot Parse(string json)
     {
-        var result = JsonSerializer.Deserialize<WslSnapshot>(json, JsonOptions.Default) ?? throw new InvalidDataException("Пустой JSON агента");
+        var result = JsonSerializer.Deserialize<WslSnapshot>(json, JsonOptions.Default) ?? throw new InvalidDataException("Empty answer of the agent");
         if (result.SchemaVersion != 1 || result.Timestamp == default || result.TotalGiB < 0 || result.UsedGiB < 0 || result.AvailableGiB < 0 || result.FreeGiB < 0)
-            throw new InvalidDataException("Неподдерживаемая схема или некорректные метрики WSL");
+            throw new InvalidDataException("Unknown schema or wrong numbers");
         return result;
     }
 }

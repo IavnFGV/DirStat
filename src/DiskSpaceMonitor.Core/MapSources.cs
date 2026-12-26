@@ -16,34 +16,51 @@ public sealed record ScanReading(ScanStage Stage, long Files = 0, long Bytes = 0
 
     public string Text => Stage switch
     {
-        ScanStage.Reading when Files == 0 => "начинаю",
+        ScanStage.Reading when Files == 0 => Phrase.Of("stage.starting"),
         // Thousands of tiny files hardly move the share, so the file count shows that work goes on.
-        ScanStage.Reading => (Share is { } share ? $"читаю, {Math.Floor(share * 100):F0} %, " : "читаю, ") + $"{Files:N0} файлов",
-        ScanStage.Read => ReadAt is { } at ? $"прочитан {at:g}" : "прочитан",
-        ScanStage.Failed => "не удалось прочитать",
-        _ => "не прочитан"
+        ScanStage.Reading => Share is { } share ? Phrase.Of("stage.reading", Math.Floor(share * 100), Count) : Phrase.Of("stage.reading-files", Count),
+        ScanStage.Read => ReadAt is { } at ? Phrase.Of("stage.read", When(at)) : Phrase.Of("stage.read-now"),
+        ScanStage.Failed => Phrase.Of("stage.failed"),
+        _ => Phrase.Of("stage.not-read")
     };
+
+    /// <summary>Short: it stands on the button of a disk, and that must not change its width.</summary>
+    private string Count => Files < 10_000 ? Phrase.Of("files", Phrase.Number(Files)) : Phrase.Of("files.thousands", Phrase.Number(Files / 1000));
+
+    private static string When(DateTime at)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        return (DateTime.Today - at.Date).Days switch
+        {
+            <= 0 => Phrase.Of("when.today", at.ToString("t", culture)),
+            1 => Phrase.Of("when.yesterday"),
+            _ => at.ToString(at.Year == DateTime.Today.Year ? "d MMMM" : "d MMM yyyy", culture),
+        };
+    }
 }
 
 /// <summary>Where a disk map comes from and how it is (re)scanned.</summary>
 public abstract class MapSource
 {
-    public abstract string Title { get; }
     /// <summary>Name of the disk in the list of stages.</summary>
     public abstract string ShortName { get; }
     /// <summary>File holding the last finished scan.</summary>
     public abstract string CachePath { get; }
     public abstract bool Running { get; }
-    /// <summary>One line about the scan in progress, or null.</summary>
-    public abstract string? ProgressText { get; }
+    /// <summary>What is being read just now, or null.</summary>
+    public virtual string? CurrentPath => null;
+    /// <summary>Folders at the top of the disk that is being read, in the order of reading; empty when that is not known.</summary>
+    public virtual IReadOnlyList<string> Tops => [];
+    /// <summary>Those of them that have been read to the end, in that order.</summary>
+    public virtual IReadOnlyList<DiskTreeNode> Finished => [];
     /// <summary>Error of the last scan attempt, cleared when a new one starts.</summary>
-    public string? LastError { get; protected set; }
-    /// <summary>Something the user should know about how the scan ran (e.g. no admin rights).</summary>
-    public string? Notice { get; protected set; }
-    public virtual bool AutoScanWhenEmpty => false;
+    public Phrase? LastError { get; protected set; }
     /// <summary>Shown on the empty map instead of the usual hint, or null.</summary>
-    public virtual string? EmptyHint => null;
+    public virtual Phrase? EmptyHint => null;
+    /// <summary>The scan would see more with the rights of the administrator.</summary>
     public virtual bool CanElevate => false;
+    /// <summary>The user has refused them, so they are not asked for again until the program starts anew.</summary>
+    public virtual bool ElevationRefused => false;
     public abstract void StartScan(bool tryAdmin);
     /// <summary>Counters of the running scan, asked only while it runs.</summary>
     protected abstract (long Files, long Bytes, long Used) Counters { get; }
@@ -58,11 +75,15 @@ public abstract class MapSource
                 return new(ScanStage.Reading, files, bytes, used);
             }
             if (LastError is not null) return new(ScanStage.Failed);
-            return File.Exists(CachePath) ? new(ScanStage.Read, ReadAt: File.GetLastWriteTime(CachePath)) : new(ScanStage.NotRead);
+            return ReadAt is { } at ? new(ScanStage.Read, ReadAt: at) : new(ScanStage.NotRead);
         }
     }
 
-    public override string ToString() => Title;
+    /// <summary>When the last finished scan was written, or null without one.</summary>
+    public virtual DateTime? ReadAt => File.Exists(CachePath) ? File.GetLastWriteTime(CachePath) : null;
+
+    /// <summary>The last finished scan. Takes a while: not for the thread of the windows.</summary>
+    public virtual DiskTreeSnapshot Load() => DiskTreeSnapshot.Parse(WslAgentManager.ReadShared(CachePath));
 }
 
 public sealed class WslMapSource : MapSource
@@ -76,13 +97,10 @@ public sealed class WslMapSource : MapSource
 
     public WslMapSource(WslAgentManager agent, AppLogger logger) { this.agent = agent; this.logger = logger; }
 
-    public override string Title => "WSL  /";
     public override string ShortName => "WSL";
     public override string CachePath => agent.TreePath;
-    /// <summary>Only a click may wake WSL: without a running agent the map waits for it.</summary>
-    public override bool AutoScanWhenEmpty => agent.IsActive;
-    public override string? EmptyHint => agent.State is AgentState.Sleeping or AgentState.Left
-        ? "WSL спит, карта его не будит.\nНажмите «Сканировать», чтобы запустить WSL и прочитать диск." : null;
+    /// <summary>Only a click may wake WSL.</summary>
+    public override Phrase? EmptyHint => agent.State is AgentState.Sleeping or AgentState.Left ? new("map.wsl-sleeps") : null;
 
     /// <summary>Until the agent reports our request, its status still describes the previous scan.</summary>
     private bool Pending => pendingRequest is not null && status?.RequestId != pendingRequest && DateTimeOffset.UtcNow - pendingSince < TimeSpan.FromMinutes(2);
@@ -91,9 +109,6 @@ public sealed class WslMapSource : MapSource
 
     protected override (long Files, long Bytes, long Used) Counters => Pending || status is null ? default : (status.Files, status.Bytes, usedBytes);
 
-    public override string? ProgressText => Pending ? "Запрос отправлен, ждём агента WSL…" :
-        status?.State == "running" ? $"Сканирование WSL… {status.Files:N0} файлов, {Units.Bytes(status.Bytes)}" : null;
-
     public void Update(TreeScanStatus? next, double usedGiB = 0)
     {
         status = next;
@@ -101,12 +116,12 @@ public sealed class WslMapSource : MapSource
         if (Pending && agent.State == AgentState.Unavailable)
         {
             pendingRequest = null;
-            LastError = "WSL " + agent.Status;
+            LastError = agent.Status;
             return;
         }
         if (pendingRequest is not null && !Pending) pendingRequest = null;
         if (agent.State == AgentState.Unavailable) return; // keep the reason on screen
-        LastError = status?.State == "error" && !Pending ? "Ошибка сканирования WSL: " + status.Error : null;
+        LastError = status?.State == "error" && !Pending ? new("scan.failed-wsl", status.Error ?? "") : null;
     }
 
     public override void StartScan(bool tryAdmin)
@@ -128,6 +143,7 @@ public sealed class WindowsMapSource : MapSource
     private Process? helper;
     private bool helperFailedReported;
     private long usedBytes;
+    private ScanParts.Reader? parts;
     private static bool adminDeclined;
 
     public WindowsMapSource(string root, string dataDirectory, AppLogger logger)
@@ -137,10 +153,21 @@ public sealed class WindowsMapSource : MapSource
         CachePath = Path.Combine(dataDirectory, $"windows-tree-{char.ToUpperInvariant(root[0])}.json");
     }
 
-    public override string Title => $"Windows  {root}";
     public override string ShortName => root.TrimEnd('\\');
     public override string CachePath { get; }
     public override bool CanElevate => !WindowsTreeScanner.IsElevated();
+    public override bool ElevationRefused => adminDeclined;
+    public override string? CurrentPath => Progress?.CurrentPath;
+    public override IReadOnlyList<string> Tops => parts?.Tops ?? localProgress?.Tops ?? [];
+    public override IReadOnlyList<DiskTreeNode> Finished
+    {
+        get
+        {
+            if (parts == null) return localProgress?.Finished ?? [];
+            parts.Read();
+            return parts.Finished;
+        }
+    }
     private string ProgressPath => CachePath + ".progress";
     private string ErrorPath => CachePath + ".error";
 
@@ -160,8 +187,8 @@ public sealed class WindowsMapSource : MapSource
                 try { code = helper.ExitCode; } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
                 if (code is not 0)
                 {
-                    var detail = File.Exists(ErrorPath) ? File.ReadAllText(ErrorPath) : $"код {code?.ToString() ?? "?"}";
-                    LastError = "Сканирование с правами администратора не удалось: " + detail;
+                    var detail = File.Exists(ErrorPath) ? File.ReadAllText(ErrorPath) : $"code {code?.ToString() ?? "?"}";
+                    LastError = new("scan.failed", detail);
                     logger.Error($"Elevated tree scan of {root} failed: {detail}");
                 }
                 else logger.Info($"Elevated tree scan of {root} finished");
@@ -175,39 +202,17 @@ public sealed class WindowsMapSource : MapSource
     protected override (long Files, long Bytes, long Used) Counters =>
         Progress is { } progress ? (Interlocked.Read(ref progress.Files), Interlocked.Read(ref progress.Bytes), usedBytes) : default;
 
-    private static long UsedOf(string root)
-    {
-        try { var drive = new DriveInfo(root); return drive.TotalSize - drive.TotalFreeSpace; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return 0; }
-    }
-
-    public override string? ProgressText
-    {
-        get
-        {
-            if (!Running) return null;
-            var progress = Progress;
-            var mode = helper is not null || WindowsTreeScanner.IsElevated() ? "с правами администратора" : "без прав администратора";
-            if (progress is null) return $"Сканирование {root} ({mode})… запуск";
-            return $"Сканирование {root} ({mode})… {progress.Files:N0} файлов, {Units.Bytes(progress.Bytes)}   {progress.CurrentPath}";
-        }
-    }
-
     /// <summary>
-    /// Elevated already: scan here. Otherwise ask UAC for a helper process; if the user
-    /// declines (or it fails), scan without admin rights and say so.
+    /// Elevated already: scan here. With tryAdmin ask UAC for a helper process; if the user
+    /// declines (or it fails), scan without admin rights.
     /// </summary>
     public override void StartScan(bool tryAdmin)
     {
         if (Running) return;
         LastError = null;
-        Notice = null;
-        usedBytes = UsedOf(root);
+        usedBytes = WindowsTreeScanner.Used(root) ?? 0;
         if (WindowsTreeScanner.IsElevated()) { StartLocal(elevated: true); return; }
         if (tryAdmin && !adminDeclined && TryStartHelper()) return;
-        Notice = adminDeclined
-            ? "Права администратора не получены (отказ в запросе UAC) — сканирую без них: защищённые папки будут пропущены."
-            : "Сканирование без прав администратора: защищённые папки будут пропущены.";
         StartLocal(elevated: false);
     }
 
@@ -215,7 +220,7 @@ public sealed class WindowsMapSource : MapSource
     {
         try
         {
-            try { File.Delete(ErrorPath); File.Delete(ProgressPath); } catch (IOException) { }
+            try { File.Delete(ErrorPath); File.Delete(ProgressPath); File.Delete(ScanParts.PathOf(CachePath)); } catch (IOException) { }
             var info = new ProcessStartInfo(Environment.ProcessPath!)
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
@@ -225,6 +230,7 @@ public sealed class WindowsMapSource : MapSource
             helper?.Dispose();
             helper = Process.Start(info);
             helperFailedReported = false;
+            parts = new(CachePath);
             logger.Info($"Elevated tree scan of {root} started");
             return helper is not null;
         }
@@ -244,6 +250,7 @@ public sealed class WindowsMapSource : MapSource
     private void StartLocal(bool elevated)
     {
         helper = null;
+        parts = null;
         var progress = localProgress = new ScanProgress();
         logger.Info($"Tree scan of {root} started in-process; elevated={elevated}");
         localScan = Task.Run(() =>
@@ -258,7 +265,7 @@ public sealed class WindowsMapSource : MapSource
             }
             catch (Exception ex)
             {
-                LastError = "Ошибка сканирования: " + ex.Message;
+                LastError = new("scan.failed", ex.Message);
                 logger.Error($"Tree scan of {root} failed", ex);
             }
         });

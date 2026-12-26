@@ -1,2 +1,5 @@
-*.py text eol=lf
+* text=auto
+*.cmd text eol=crlf
+*.iss text eol=crlf
 *.ps1 text eol=crlf
+wsl/*.py text eol=lf

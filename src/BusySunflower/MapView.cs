@@ -1,0 +1,437 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Input;
+using System.Windows.Media;
+using BusyGarden.Motion;
+using BusyGarden.Motion.Data;
+using BusyGarden.Wpf;
+using DiskSpaceMonitor;
+
+namespace BusySunflower;
+
+/// <summary>
+/// The map of a disk: one file is one block, its area is its weight and its colour is its kind. While the disk is being read, the field is here.
+/// Every layer is a picture of its own, and frames are asked for only while something moves.
+/// </summary>
+internal sealed class MapView : FrameworkElement
+{
+    private enum Scene { Nothing, Map, Reading, Closing }
+
+    private const double Least = 60, FrameTime = 1 / 32d, Edge = 6;
+    private readonly VisualCollection layers;
+    private readonly DrawingVisual before = new(), blocks = new(), names = new(), frame = new();
+    private MapColors colours;
+    private MapLayout? map;
+    private Field? field;
+    private Scene scene;
+    private DiskTreeNode? node, hovered;
+    private IReadOnlyList<string>? order;
+    private IReadOnlyList<DiskTreeNode> finished = [];
+    private long used;
+    private double share, shown, began, last, changed = double.NegativeInfinity;
+    private (Box Whole, Box Part, bool Deeper)? zoom;
+    private bool running;
+    private int planted;
+
+    internal MapView()
+    {
+        layers = new(this) { before, blocks, names, frame };
+        colours = new(Theme.Current?.Dark == true);
+        ClipToBounds = true;
+        SizeChanged += (_, _) => Again();
+        IsVisibleChanged += (_, _) => Want();
+        Unloaded += (_, _) => Run(false);
+    }
+
+    /// <summary>The block under the mouse, null when there is none.</summary>
+    internal event Action<DiskTreeNode?>? Hovered;
+    /// <summary>The user wants to look inside.</summary>
+    internal event Action<DiskTreeNode>? Asked;
+    /// <summary>The user wants to go up.</summary>
+    internal event Action? Left;
+    /// <summary>The petals have closed up, or there was nothing to wait for: the map can be used.</summary>
+    internal event Action? Settled;
+
+    /// <summary>A file that is a whole disk itself has seeds on it.</summary>
+    internal Func<DiskTreeNode, bool> IsDisk { get; set; } = _ => false;
+
+    internal bool Reading => scene is Scene.Reading;
+    internal long Frames { get; private set; }
+
+    protected override int VisualChildrenCount => layers.Count;
+    protected override Visual GetVisualChild(int index) => layers[index];
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
+
+    private Box Bounds => new(Edge, Edge, Math.Max(1, ActualWidth - 2 * Edge), Math.Max(1, ActualHeight - 2 * Edge));
+    private double LeastArea => Math.Max(Least, Bounds.Area / 15_000);
+    private static double Seconds(string name) => Timings.Get(name).Seconds;
+
+    /// <summary>Another theme.</summary>
+    internal void Paint()
+    {
+        colours = new(Theme.Current?.Dark == true);
+        Again();
+    }
+
+    /// <summary>A size, a theme or a language has changed: everything is drawn where it stands, without motion.</summary>
+    internal void Again()
+    {
+        if (ActualWidth < 1) return;
+        zoom = null;
+        if (scene == Scene.Closing) Settle();
+        if (scene == Scene.Map && node != null) { map = MapLayout.Of(node, Bounds, LeastArea, order); DrawMap(); }
+        else if (scene == Scene.Reading)
+        {
+            DropField();
+            StartField();
+            Step(true);
+        }
+        Calm();
+    }
+
+    internal void Clear()
+    {
+        DropField();
+        (scene, node, map, zoom) = (Scene.Nothing, null, null, null);
+        foreach (var layer in new[] { before, blocks, names, frame }) using (layer.RenderOpen()) { }
+        Point(null);
+        Want();
+    }
+
+    /// <summary>Shows a disk or a folder. A folder opens out of its place, and goes back into it.</summary>
+    internal void Show(DiskTreeNode next, IReadOnlyList<string>? order = null)
+    {
+        var (was, old) = (scene == Scene.Map ? node : null, map);
+        DropField();
+        (scene, node, this.order, zoom) = (Scene.Map, next, order, null);
+        Point(null);
+        if (ActualWidth < 1) return;
+        map = MapLayout.Of(next, Bounds, LeastArea, order);
+        if (was != null && was != next && old != null && Animations.Allowed)
+        {
+            var deeper = Inside(next, was);
+            var part = deeper ? old.BoxOf(next) : Inside(was, next) ? map.BoxOf(was) : null;
+            Swap();
+            zoom = (Bounds, part ?? Bounds, deeper || part == null);
+        }
+        else using (before.RenderOpen()) { }
+        changed = Animations.Now;
+        DrawMap();
+        Calm();
+        Move(Animations.Now);
+        Want();
+        Settled?.Invoke();
+    }
+
+    private static bool Inside(DiskTreeNode node, DiskTreeNode folder)
+    {
+        for (var one = node; one != null; one = one.Parent) if (one == folder) return true;
+        return false;
+    }
+
+    // The picture that was here goes to the layer below.
+    private void Swap()
+    {
+        using var canvas = before.RenderOpen();
+        if (blocks.Drawing is { } drawing) canvas.DrawDrawing(drawing);
+    }
+
+    /// <summary>A disk begins to be read, or it is opened while it is being read.</summary>
+    internal void Watch()
+    {
+        DropField();
+        (scene, node, order, finished, share, shown, zoom) = (Scene.Reading, null, null, [], 0, 0, null);
+        Point(null);
+        if (map != null && Animations.Allowed) Swap();
+        else using (before.RenderOpen()) { }
+        map = null;
+        foreach (var layer in new[] { blocks, names }) using (layer.RenderOpen()) { }
+        began = Animations.Now;
+        StartField();
+        Step(true);
+        Want();
+    }
+
+    /// <summary>How far the disk has got.</summary>
+    internal void Tell(double share, long used, IReadOnlyList<DiskTreeNode> finished)
+    {
+        if (scene != Scene.Reading) return;
+        (this.share, this.used, this.finished) = (Math.Max(this.share, share), used, finished);
+        if (!Animations.Allowed) Step(true);
+        Want();
+    }
+
+    /// <summary>The disk has been read. With animation the petals close up into the blocks, a click ends that at once.</summary>
+    internal void Finish(DiskTreeNode tree, IReadOnlyList<string>? order)
+    {
+        if (scene != Scene.Reading || field == null || ActualWidth < 1 || !Animations.Allowed || !IsVisible)
+        {
+            Show(tree, order);
+            return;
+        }
+        (scene, node, this.order, share) = (Scene.Closing, tree, order, 1);
+        map = MapLayout.Of(tree, Bounds, LeastArea, order);
+        // They are drawn once and beforehand, though nobody sees them yet: then nothing heavy is left for the time of the motion.
+        blocks.CacheMode = names.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        (blocks.Opacity, names.Opacity, blocks.Transform, before.Opacity) = (.004, .004, null, 0);
+        DrawMap();
+        // The tree is a little finer than its parts were: from here on the flowers stand by it.
+        field.PlantAll(MapLayout.Of(tree, Bounds, field.Least, order), Animations.Now);
+        began = Math.Max(field.Ready, Animations.Now) + Seconds("lap-fade");
+        Want();
+    }
+
+    private void Settle()
+    {
+        DropField();
+        (scene, changed) = (Scene.Map, Animations.Now);
+        Calm();
+        Want();
+        Settled?.Invoke();
+    }
+
+    private void StartField()
+    {
+        if (ActualWidth < 1) return;
+        (field, planted) = (new(Bounds, colours, VisualTreeHelper.GetDpi(this).PixelsPerDip), 0);
+        layers.Insert(2, field.Whole); // Over the blocks, under the names.
+    }
+
+    private void DropField()
+    {
+        if (field == null) return;
+        layers.Remove(field.Whole);
+        field = null;
+    }
+
+    /// <summary>Everything stands still and is seen.</summary>
+    private void Calm()
+    {
+        blocks.CacheMode = names.CacheMode = null;
+        (before.Opacity, blocks.Opacity, names.Opacity) = (0, 1, 1);
+        (before.Transform, blocks.Transform) = (null, null);
+    }
+
+    private void DrawMap()
+    {
+        using (var canvas = blocks.RenderOpen()) Blocks(canvas, map!);
+        using (var canvas = names.RenderOpen()) Names(canvas, map!);
+    }
+
+    private void Blocks(DrawingContext canvas, MapLayout map)
+    {
+        foreach (var group in map.Leaves.GroupBy(colours.Of))
+        {
+            var shape = new StreamGeometry { FillRule = FillRule.Nonzero };
+            using (var path = shape.Open())
+                foreach (var leaf in group)
+                {
+                    var box = leaf.Box;
+                    var gap = Math.Min(1, Math.Min(box.W, box.H) * .12);
+                    var (x, y, r, b) = (box.X + gap, box.Y + gap, box.Right - gap, box.Bottom - gap);
+                    var round = Math.Min(box.W, box.H) > 10 ? 3 : 0;
+                    path.BeginFigure(new(x + round, y), true, true);
+                    if (round == 0) { path.PolyLineTo([new(r, y), new(r, b), new(x, b)], false, false); continue; }
+                    var corner = new Size(round, round);
+                    path.LineTo(new(r - round, y), false, false);
+                    path.ArcTo(new(r, y + round), corner, 0, false, SweepDirection.Clockwise, false, false);
+                    path.LineTo(new(r, b - round), false, false);
+                    path.ArcTo(new(r - round, b), corner, 0, false, SweepDirection.Clockwise, false, false);
+                    path.LineTo(new(x + round, b), false, false);
+                    path.ArcTo(new(x, b - round), corner, 0, false, SweepDirection.Clockwise, false, false);
+                    path.LineTo(new(x, y + round), false, false);
+                    path.ArcTo(new(x + round, y), corner, 0, false, SweepDirection.Clockwise, false, false);
+                }
+            shape.Freeze();
+            canvas.DrawGeometry(colours.Brush(group.Key), null, shape);
+        }
+        foreach (var leaf in map.Leaves)
+        {
+            if (Math.Min(leaf.Box.W, leaf.Box.H) < 60 || !IsDisk(leaf.Node)) continue;
+            const int seeds = 34;
+            var size = Math.Min(leaf.Box.W, leaf.Box.H) * .6;
+            var pen = colours.Pen(MapColors.Mix(colours.Of(leaf), colours.InkOn(colours.Of(leaf)), .45), size * .045);
+            for (var i = 0; i < seeds; i++)
+            {
+                var (x, y, _) = Plants.Seed(i, seeds);
+                Plants.Dash(canvas, pen, new(leaf.Box.X + leaf.Box.W / 2 + x * size, leaf.Box.Y + leaf.Box.H / 2 + 12 + y * size), Plants.SeedTurn(i), size * .035);
+            }
+        }
+    }
+
+    private void Names(DrawingContext canvas, MapLayout map)
+    {
+        var font = (FontFamily)FindResource("TextFont");
+        var size = (double)FindResource("NoteSize");
+        var (usual, bold) = (new Typeface(font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), new Typeface(font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal));
+        var pixels = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        void Word(string text, double x, double y, double width, Color colour, Typeface face)
+        {
+            if (width < 12) return;
+            var words = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, colours.Brush(colour), pixels) { MaxTextWidth = width, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+            canvas.DrawText(words, new(x, y));
+        }
+        foreach (var folder in map.Folders)
+            if (folder.Title > 0) Word($"{folder.Node.Name}  {Units.Bytes(folder.Node.Size)}", folder.Box.X + 6, folder.Box.Y + 1, folder.Box.W - 12, colours.Ink, bold);
+        foreach (var leaf in map.Leaves)
+        {
+            if (leaf.Box.W <= 76 || leaf.Box.H <= 40) continue;
+            var ink = colours.InkOn(colours.Of(leaf));
+            var disk = IsDisk(leaf.Node);
+            Word(leaf.Node.DisplayName, leaf.Box.X + 9, leaf.Box.Y + 6, leaf.Box.W - 18, ink, disk ? bold : usual);
+            Word(disk ? Speech.Text("map.inside-wsl", Units.Bytes(leaf.Node.Size)) : Units.Bytes(leaf.Node.Size), leaf.Box.X + 9, leaf.Box.Y + 22, leaf.Box.W - 18, ink, usual);
+        }
+    }
+
+    // ---------------------------------------------------------------- time
+    internal bool Moving(double now) => IsVisible && ActualWidth > 0 && scene switch
+    {
+        Scene.Reading => Animations.Allowed,
+        Scene.Closing => true,
+        Scene.Map => zoom != null || now < changed + Seconds("load-fade"),
+        _ => false,
+    };
+
+    private void Want() => Run(Moving(Animations.Now));
+
+    private void Run(bool on)
+    {
+        if (on == running) return;
+        running = on;
+        if (on) CompositionTarget.Rendering += Tick;
+        else CompositionTarget.Rendering -= Tick;
+    }
+
+    private void Tick(object? sender, EventArgs e)
+    {
+        var now = Animations.Now;
+        if (scene != Scene.Closing && now - last < FrameTime) return; // The petals close up with every frame of the screen.
+        Frames++;
+        if (scene == Scene.Map) Move(now);
+        else Step(false);
+        last = now;
+        Want();
+    }
+
+    // A folder opens: its block grows to the whole map, and what was around goes away beyond the edges.
+    private void Move(double now)
+    {
+        var at = Animations.Allowed ? (now - changed) / Seconds("hover") : 1;
+        if (zoom is not { } way || at >= 1)
+        {
+            zoom = null;
+            Calm();
+            return;
+        }
+        var p = MotionEase.At("hover", at);
+        if (!way.Deeper) p = 1 - p;
+        var (whole, part) = (way.Whole, way.Part);
+        double Go(double a, double b) => RaySignShape.Mix(a, b, p);
+        var place = new Box(Go(part.X, whole.X), Go(part.Y, whole.Y), Go(part.W, whole.W), Go(part.H, whole.H));
+        var (around, inside) = way.Deeper ? (before, blocks) : (blocks, before);
+        around.Transform = Between(part, place);
+        inside.Transform = Between(whole, place);
+        (around.Opacity, inside.Opacity) = way.Part == way.Whole ? (1 - p, p) : (1 - Math.Clamp(p * 2 - 1, 0, 1), Math.Clamp(p * 3, 0, 1));
+        names.Opacity = Math.Clamp((at - .7) / .3, 0, 1);
+    }
+
+    private static MatrixTransform Between(Box from, Box to)
+    {
+        var (x, y) = (to.W / from.W, to.H / from.H);
+        return new(x, 0, 0, y, to.X - from.X * x, to.Y - from.Y * y);
+    }
+
+    /// <summary>One picture of the field.</summary>
+    private void Step(bool all)
+    {
+        if (field == null) return;
+        var now = Animations.Now;
+        if (!Animations.Allowed)
+        {
+            if (map == null || planted != finished.Count)
+            {
+                (map, planted) = (MapLayout.OfReading(finished, used, Bounds, LeastArea), finished.Count);
+                DrawMap();
+                Calm();
+            }
+            field.DrawStill(share, map.End);
+            return;
+        }
+        if (scene == Scene.Reading)
+        {
+            // The news come in steps, the sun goes evenly.
+            shown = all && last == 0 ? share : RaySignShape.Mix(shown, share, 1 - Math.Exp(-2.5 * Math.Clamp(now - last, 0, .1)));
+            var start = Math.Clamp((now - began) / Seconds("hover"), 0, 1);
+            before.Opacity = 1 - start;
+            field.Whole.Opacity = start;
+            if (planted != finished.Count) field.Plant(MapLayout.OfReading(finished, used, Bounds, field.Least), now);
+            planted = finished.Count;
+            // A folder is ready only when its share has been read, so the sun is never behind its flowers for long.
+            field.Draw(shown, 0, start, now);
+            return;
+        }
+        shown = RaySignShape.Mix(shown, 1, 1 - Math.Exp(-5 * Math.Clamp(now - last, 0, .1)));
+        var closed = Math.Clamp((now - began) / Field.Close, 0, 1);
+        if (closed >= 1) { Settle(); return; }
+        before.Opacity = 0;
+        field.Whole.Opacity = 1;
+        field.Draw(shown, MotionEase.At("hero-run", closed), 1 - Math.Clamp((shown - .97) / .025, 0, 1), now);
+        // The petals have filled the blocks by themselves. The real ones come over them only to make the corners even.
+        blocks.Opacity = Math.Clamp((closed - .9) / .1, .004, 1);
+        names.Opacity = Math.Clamp((closed - .8) / .2, .004, 1);
+    }
+
+    // ---------------------------------------------------------------- the mouse
+    protected override void OnRender(DrawingContext canvas) => canvas.DrawRectangle(Brushes.Transparent, null, new(RenderSize)); // The mouse is seen between the blocks too.
+
+    /// <summary>A frame around a block: under the mouse, or of the chosen line of the list.</summary>
+    internal void Point(DiskTreeNode? at)
+    {
+        if (at == hovered) return;
+        hovered = at;
+        using var canvas = frame.RenderOpen();
+        if (at == null || scene != Scene.Map || map?.BoxOf(at) is not { } box || box.W < 4 || box.H < 4) return;
+        canvas.DrawRoundedRectangle(null, colours.Pen(colours.Ink, 2), new(box.X + 1, box.Y + 1, box.W - 2, box.H - 2), 3, 3);
+    }
+
+    private DiskTreeNode? Under(Point at)
+    {
+        if (scene != Scene.Map || map == null || zoom != null) return null;
+        return map.LeafAt(at.X, at.Y)?.Node ?? map.Folders.LastOrDefault(folder => folder.Box.Has(at.X, at.Y))?.Node;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        var at = Under(e.GetPosition(this));
+        if (at == hovered) return;
+        Cursor = at == null ? null : Cursors.Hand;
+        Point(at);
+        Hovered?.Invoke(at);
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        Point(null);
+        Hovered?.Invoke(null);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (scene == Scene.Closing) { Settle(); return; }
+        if (Under(e.GetPosition(this)) is not { } at) return;
+        if (IsDisk(at)) { Asked?.Invoke(at); return; }
+        // One step at a time: the folder that lies in the one shown now.
+        while (at.Parent != null && at.Parent != node) at = at.Parent;
+        if (at.Children.Count > 0) Asked?.Invoke(at);
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        if (scene == Scene.Map) Left?.Invoke();
+    }
+}

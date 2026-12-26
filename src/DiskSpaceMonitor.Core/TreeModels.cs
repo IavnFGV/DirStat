@@ -17,24 +17,33 @@ public sealed class DiskTreeNode
     [JsonPropertyName("fc")] public long FileCount { get; set; }
     [JsonPropertyName("c")] public List<DiskTreeNode> Children { get; set; } = new();
     [JsonIgnore] public DiskTreeNode? Parent { get; private set; }
+    [JsonIgnore] internal long[]? KindSums { get; set; }
     [JsonIgnore] public bool IsDirectory => Kind == "d";
 
     [JsonIgnore]
     public string DisplayName => Kind switch
     {
-        "o" => $"<мелкие объекты: {FileCount:N0}>",
-        "u" => "<не учтено: нет доступа, метаданные ФС>",
+        "o" => Phrase.Of("node.small", Phrase.Number(FileCount)),
+        "u" => Phrase.Of("node.unseen"),
         _ => Name
     };
 
-    [JsonIgnore]
-    public string TypeName => Kind switch
+    /// <summary>Files inside, or 1 for a file itself.</summary>
+    [JsonIgnore] public long Files => Kind == "f" ? 1 : FileCount;
+
+    /// <summary>Small neighbours that lie on the map as one block. It is not among the children of the folder.</summary>
+    internal static DiskTreeNode Rest(DiskTreeNode parent, IEnumerable<DiskTreeNode> small)
     {
-        "d" => "Каталог",
-        "o" => "Мелкие объекты",
-        "u" => "Не учтено",
-        _ => Extension ?? ""
-    };
+        var rest = new DiskTreeNode { Kind = "o", Parent = parent, KindSums = new long[FileKinds.Count] };
+        foreach (var one in small)
+        {
+            rest.Size += one.Size;
+            rest.FileCount += one.Files;
+            var sums = FileKinds.Sums(one);
+            for (var i = 0; i < sums.Length; i++) rest.KindSums[i] += sums[i];
+        }
+        return rest;
+    }
 
     [JsonIgnore]
     public string FullPath
@@ -42,7 +51,7 @@ public sealed class DiskTreeNode
         get
         {
             var names = new List<string>();
-            for (var node = this; node is not null; node = node.Parent) names.Add(node.Parent is null ? node.Name : node.DisplayName);
+            for (var node = Kind is "o" or "u" ? Parent ?? this : this; node is not null; node = node.Parent) names.Add(node.Name);
             names.Reverse();
             // Windows roots (C:\) join with backslashes, WSL ("/") with slashes.
             var separator = names[0].Contains('\\') ? '\\' : '/';
@@ -102,6 +111,8 @@ public sealed class DiskTreeSnapshot
     public long CloudFiles { get; set; }
     public long CloudBytes { get; set; }
     public string Root { get; set; } = "/";
+    /// <summary>Folders at the top in the order their reading ended: the map keeps them in it. Null for a scan of WSL.</summary>
+    public List<string>? ReadOrder { get; set; }
     public DateTimeOffset? Timestamp { get; set; }
     public double DurationSeconds { get; set; }
     public long ScannedBytes { get; set; }
@@ -114,8 +125,8 @@ public sealed class DiskTreeSnapshot
 
     public static DiskTreeSnapshot Parse(string json)
     {
-        var result = JsonSerializer.Deserialize<DiskTreeSnapshot>(json, Options) ?? throw new InvalidDataException("Пустой файл дерева");
-        if (result.SchemaVersion != 1 || result.Tree is null) throw new InvalidDataException("Неподдерживаемая схема дерева диска");
+        var result = JsonSerializer.Deserialize<DiskTreeSnapshot>(json, Options) ?? throw new InvalidDataException("The tree file is empty");
+        if (result.SchemaVersion != 1 || result.Tree is null) throw new InvalidDataException("Unknown schema of the tree file");
         result.Tree.LinkParents();
         return result;
     }
@@ -149,9 +160,9 @@ public sealed class TreeScanStatus
 /// <summary>File type rules shared with wsl/treescan.py; keep the two in sync.</summary>
 public static class FileTypes
 {
-    public const string NoExtension = "(без расширения)";
-    public const string NotFile = "(не файл)";
-    public const string OtherTypes = "(прочие типы)";
+    public const string NoExtension = "(none)";
+    public const string NotFile = "(not a file)";
+    public const string OtherTypes = "(other)";
 
     public static string Extension(string name)
     {
@@ -168,6 +179,18 @@ public static class FileTypes
 
 public static class Units
 {
-    public static string Bytes(double bytes) => bytes >= 1L << 30 ? $"{bytes / (1L << 30):F2} GiB" :
-        bytes >= 1L << 20 ? $"{bytes / (1L << 20):F1} MiB" : bytes >= 1024 ? $"{bytes / 1024:F0} KiB" : $"{bytes:F0} Б";
+    private const double Kilo = 1024;
+
+    /// <summary>In units of 1024, as Windows shows them. Short: a disk is not weighed to a gram.</summary>
+    public static string Bytes(double bytes) => bytes switch
+    {
+        >= Kilo * Kilo * Kilo => Phrase.Of("unit.gb", Short(bytes / Kilo / Kilo / Kilo)),
+        >= Kilo * Kilo => Phrase.Of("unit.mb", Short(bytes / Kilo / Kilo)),
+        >= Kilo => Phrase.Of("unit.kb", Short(bytes / Kilo)),
+        _ => Phrase.Of("unit.b", Phrase.Number(bytes, "0")),
+    };
+
+    public static string GiB(double value) => Bytes(Math.Max(0, value) * Kilo * Kilo * Kilo);
+
+    private static string Short(double value) => Phrase.Number(value, value < 10 ? "0.#" : "#,0");
 }

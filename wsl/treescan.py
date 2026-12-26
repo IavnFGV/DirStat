@@ -16,9 +16,9 @@ KEEP_FILES_PER_DIR = 24
 MAX_NODES_HINT = 60000
 MIN_THRESHOLD = 64 * 1024
 MAX_EXTENSIONS = 300
-NO_EXTENSION = '(без расширения)'
-OTHER_TYPE = '(не файл)'
-OTHER_EXTENSIONS = '(прочие типы)'
+NO_EXTENSION = '(none)'
+OTHER_TYPE = '(not a file)'
+OTHER_EXTENSIONS = '(other)'
 
 
 def extension(name):

@@ -1,0 +1,224 @@
+[
+ [
+  "C:\\",
+  [
+   "Users",
+   [
+    "Videos",
+    {
+     "many": 7,
+     "name": "trip-",
+     "type": ".mp4",
+     "size": 15,
+     "less": 0.72
+    }
+   ],
+   [
+    "Photos",
+    {
+     "many": 9,
+     "name": "summer-",
+     "type": ".raw",
+     "size": 3.6,
+     "less": 0.8
+    }
+   ],
+   [
+    "Downloads",
+    {
+     "many": 4,
+     "name": "setup-",
+     "type": ".exe",
+     "size": 4.1,
+     "less": 0.8
+    },
+    {
+     "many": 3,
+     "name": "archive-",
+     "type": ".zip",
+     "size": 3.2,
+     "less": 0.8
+    }
+   ]
+  ],
+  [
+   "Program Files",
+   [
+    "Editor",
+    {
+     "many": 6,
+     "name": "part-",
+     "type": ".dll",
+     "size": 5.4,
+     "less": 0.8
+    }
+   ],
+   [
+    "Studio",
+    {
+     "many": 7,
+     "name": "kit-",
+     "type": ".dll",
+     "size": 3.8,
+     "less": 0.8
+    }
+   ],
+   {
+    "many": 3,
+    "name": "helper-",
+    "type": ".cab",
+    "size": 2.4,
+    "less": 0.8
+   }
+  ],
+  [
+   "Windows",
+   {
+    "many": 10,
+    "name": "system-",
+    "type": ".dll",
+    "size": 5,
+    "less": 0.8
+   }
+  ],
+  [
+   "pagefile",
+   ".sys",
+   14
+  ],
+  [
+   "hiberfil",
+   ".sys",
+   12.6
+  ],
+  [
+   "",
+   "?",
+   5.4
+  ]
+ ],
+ [
+  "D:\\",
+  [
+   "steamapps",
+   [
+    "Racing",
+    {
+     "many": 6,
+     "name": "track-",
+     "type": ".pak",
+     "size": 17,
+     "less": 0.7
+    }
+   ],
+   [
+    "Islands",
+    {
+     "many": 6,
+     "name": "island-",
+     "type": ".pak",
+     "size": 11,
+     "less": 0.74
+    }
+   ]
+  ],
+  [
+   "Films",
+   {
+    "many": 8,
+    "name": "film-",
+    "type": ".mkv",
+    "size": 14,
+    "less": 0.84
+   }
+  ],
+  [
+   "wsl",
+   [
+    "ext4",
+    ".vhdx",
+    75.6
+   ]
+  ],
+  [
+   "Projects",
+   {
+    "many": 6,
+    "name": "data-",
+    "type": ".db",
+    "size": 6,
+    "less": 0.8
+   },
+   {
+    "many": 8,
+    "name": "code-",
+    "type": ".cs",
+    "size": 1.8,
+    "less": 0.8
+   }
+  ]
+ ],
+ [
+  "/",
+  [
+   "home",
+   [
+    "projects",
+    {
+     "many": 6,
+     "name": "build-",
+     "type": ".bin",
+     "size": 5.2,
+     "less": 0.74
+    },
+    {
+     "many": 6,
+     "name": "module-",
+     "type": ".py",
+     "size": 1.3,
+     "less": 0.8
+    }
+   ],
+   [
+    "models",
+    {
+     "many": 5,
+     "name": "model-",
+     "type": ".gguf",
+     "size": 8.4,
+     "less": 0.72
+    }
+   ],
+   [
+    ".cache",
+    {
+     "many": 7,
+     "name": "package-",
+     "type": ".whl",
+     "size": 1.9,
+     "less": 0.8
+    }
+   ]
+  ],
+  [
+   "usr",
+   {
+    "many": 7,
+    "name": "lib-",
+    "type": ".so",
+    "size": 2.1,
+    "less": 0.8
+   }
+  ],
+  [
+   "var",
+   {
+    "many": 4,
+    "name": "log-",
+    "type": ".log",
+    "size": 1.4,
+    "less": 0.8
+   }
+  ]
+ ]
+]

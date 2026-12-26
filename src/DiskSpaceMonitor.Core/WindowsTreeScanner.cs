@@ -14,6 +14,15 @@ public sealed class ScanProgress
     public long Files;
     public long Bytes;
     public string? CurrentPath;
+
+    /// <summary>The folders at the top of the disk in the order they are being read. Empty until the top itself has been read.</summary>
+    public IReadOnlyList<string> Tops { get; internal set; } = [];
+    private readonly List<DiskTreeNode> finished = [];
+
+    /// <summary>The folders at the top that have been read to the end, in that order. They do not change any more.</summary>
+    public IReadOnlyList<DiskTreeNode> Finished { get { lock (finished) return [.. finished]; } }
+
+    internal void Finish(DiskTreeNode top) { lock (finished) finished.Add(top); }
 }
 
 /// <summary>
@@ -86,10 +95,19 @@ public sealed class TreeAccumulator
         else { dir.Small += size; dir.SmallCount++; }
     }
 
-    public DiskTreeSnapshot Build(string root, long? usedBytes)
+    /// <summary>One folder that has been read to the end, while the others are still being read.</summary>
+    public static DiskTreeNode Part(Dir dir, long threshold)
     {
-        // Parents come before their children, so reverse order is bottom-up.
-        var all = new List<Dir> { Root };
+        Weigh(dir);
+        var node = Emit(dir, threshold);
+        node.LinkParents();
+        return node;
+    }
+
+    // Parents come before their children, so reverse order is bottom-up.
+    private static void Weigh(Dir root)
+    {
+        var all = new List<Dir> { root };
         for (var i = 0; i < all.Count; i++) all.AddRange(all[i].Dirs);
         for (var i = all.Count - 1; i >= 0; i--)
         {
@@ -97,6 +115,11 @@ public sealed class TreeAccumulator
             dir.Size = dir.Small + dir.Top.UnorderedItems.Sum(item => item.Element.Size) + dir.Dirs.Sum(d => d.Size);
             dir.Count = dir.Files + dir.Dirs.Sum(d => d.Count);
         }
+    }
+
+    public DiskTreeSnapshot Build(string root, long? usedBytes)
+    {
+        Weigh(Root);
         var threshold = Math.Max(MinThreshold, Bytes / MaxNodesHint);
         var tree = Emit(Root, threshold);
         var unaccounted = usedBytes is { } used ? used - Bytes : 0;
@@ -164,8 +187,10 @@ public static class WindowsTreeScanner
         var accumulator = new TreeAccumulator(root);
         // Only NTFS promises that equal ids mean one file under several names.
         var links = VolumeFormat(root) == "NTFS" ? new LinkSet() : null;
-        var queue = new ConcurrentStack<(string Path, TreeAccumulator.Dir Dir)>();
-        queue.Push((root, accumulator.Root));
+        var used = Used(root);
+        var part = Math.Max(TreeAccumulator.MinThreshold, (used ?? 0) / PartNodesHint);
+        var queue = new ConcurrentStack<(string Path, TreeAccumulator.Dir Dir, Top? Top)>();
+        queue.Push((root, accumulator.Root, null));
         using var available = new SemaphoreSlim(1);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         var pending = 1; // directories queued or being read; zero means the walk is over
@@ -184,7 +209,7 @@ public static class WindowsTreeScanner
             {
                 available.Wait(stop.Token);
                 if (!queue.TryPop(out var next)) break; // woken up only because the walk is over
-                var (path, dir) = next;
+                var (path, dir, top) = next;
                 progress.CurrentPath = path;
                 try { reader.Read(path, entries); }
                 catch (Win32Exception ex)
@@ -196,6 +221,8 @@ public static class WindowsTreeScanner
                     }
                 }
                 long filesBefore = tally.Files, bytesBefore = tally.Bytes;
+                // The stack gives the last one first, so this is the order of reading.
+                if (top == null) progress.Tops = [.. entries.Where(entry => entry.IsDirectory && (entry.Attributes & FileAttributes.ReparsePoint) == 0).Select(entry => entry.Name).Reverse()];
                 foreach (var entry in entries)
                 {
                     var reparse = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -204,7 +231,9 @@ public static class WindowsTreeScanner
                         // Junctions, symlinks and mounted volumes point elsewhere: do not count twice.
                         if (reparse) continue;
                         Interlocked.Increment(ref pending);
-                        queue.Push((Path.Join(path, entry.Name), TreeAccumulator.AddDir(dir, entry.Name)));
+                        var inside = TreeAccumulator.AddDir(dir, entry.Name);
+                        if (top != null) Interlocked.Increment(ref top.Pending);
+                        queue.Push((Path.Join(path, entry.Name), inside, top ?? new Top(inside)));
                         available.Release();
                         continue;
                     }
@@ -219,6 +248,7 @@ public static class WindowsTreeScanner
                 }
                 Interlocked.Add(ref progress.Files, tally.Files - filesBefore);
                 Interlocked.Add(ref progress.Bytes, tally.Bytes - bytesBefore);
+                if (top != null && Interlocked.Decrement(ref top.Pending) == 0) progress.Finish(TreeAccumulator.Part(top.Dir, part));
                 if (Interlocked.Decrement(ref pending) == 0) { available.Release(threads); }
             }
             lock (samples)
@@ -240,10 +270,10 @@ public static class WindowsTreeScanner
             var cause = ex.Flatten().InnerExceptions.FirstOrDefault(e => e is not OperationCanceledException) ?? ex;
             throw new IOException(cause.Message, cause);
         }
-        long? used = null;
-        try { var drive = new DriveInfo(root); used = drive.TotalSize - drive.TotalFreeSpace; } catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
+        used = Used(root);
         // Only a whole-volume scan can be compared with the volume's used space.
         var snapshot = accumulator.Build(root, string.Equals(Path.GetPathRoot(root), root, StringComparison.OrdinalIgnoreCase) ? used : null);
+        snapshot.ReadOrder = [.. progress.Finished.Select(top => top.Name)];
         snapshot.DurationSeconds = Math.Round(watch.Elapsed.TotalSeconds, 1);
         snapshot.ErrorCount = errors;
         snapshot.ErrorSamples = samples;
@@ -252,6 +282,22 @@ public static class WindowsTreeScanner
         snapshot.CloudBytes = cloudBytes;
         snapshot.Elevated = IsElevated();
         return snapshot;
+    }
+
+    private const int PartNodesHint = 20000; // A finished folder is only drawn, so it is coarser than the whole tree.
+
+    /// <summary>A folder at the top of the disk: when nothing of it is queued or being read, it is finished.</summary>
+    private sealed class Top(TreeAccumulator.Dir dir)
+    {
+        internal readonly TreeAccumulator.Dir Dir = dir;
+        internal int Pending = 1;
+    }
+
+    /// <summary>Taken space of the disk, or null when it does not say.</summary>
+    public static long? Used(string root)
+    {
+        try { var drive = new DriveInfo(root); return drive.TotalSize - drive.TotalFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>File ids already counted. Split into parts so that threads rarely wait for each other.</summary>
@@ -303,13 +349,14 @@ public static class WindowsTreeScanner
         var errorPath = output + ".error";
         try { File.Delete(errorPath); } catch (IOException) { }
         var progress = new ScanProgress();
+        using var parts = new ScanParts.Writer(output);
         using var done = new CancellationTokenSource();
         var reporter = Task.Run(async () =>
         {
             while (!done.IsCancellationRequested)
             {
-                try { WriteProgress(progressPath, progress); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                try { await Task.Delay(500, done.Token); } catch (OperationCanceledException) { }
+                try { WriteProgress(progressPath, progress); parts.Add(progress); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { await Task.Delay(400, done.Token); } catch (OperationCanceledException) { }
             }
         });
         try
@@ -330,6 +377,8 @@ public static class WindowsTreeScanner
             done.Cancel();
             reporter.Wait(2000);
             try { File.Delete(progressPath); } catch (IOException) { }
+            parts.Dispose();
+            try { File.Delete(ScanParts.PathOf(output)); } catch (IOException) { } // The whole tree has it all.
         }
     }
 

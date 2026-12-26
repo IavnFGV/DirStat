@@ -24,7 +24,7 @@ public sealed class WslCommands : IWslCommands
     {
         if (!string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase)) return configured;
         var (code, output, _) = await RunAsync("--list", "--quiet");
-        if (code != 0) throw new InvalidOperationException("Не удалось получить список дистрибутивов WSL");
+        if (code != 0) throw new InvalidOperationException(Phrase.Of("wsl.no-list"));
         return WslDiscovery.Choose(WslDiscovery.ParseList(output));
     }
 
@@ -39,7 +39,7 @@ public sealed class WslCommands : IWslCommands
         var (code, output, error) = await RunAsync("-d", distribution, "--exec", "wslpath", "-a", "-u", WslDiscovery.NormalizeWindowsPath(windowsPath));
         // Linux programs answer in UTF-8 whatever the Windows code page is.
         var value = Encoding.UTF8.GetString(output).Trim();
-        if (code != 0 || value.Length == 0) throw new InvalidOperationException("Не удалось преобразовать путь для WSL: " + string.Join(' ', WslDiscovery.ParseList(error)));
+        if (code != 0 || value.Length == 0) throw new InvalidOperationException(Phrase.Of("wsl.no-path", string.Join(' ', WslDiscovery.ParseList(error))));
         return value;
     }
 
@@ -65,7 +65,7 @@ public sealed class WslCommands : IWslCommands
         catch (OperationCanceledException)
         {
             try { process.Kill(true); } catch { }
-            throw new TimeoutException("WSL не ответил за 20 секунд");
+            throw new TimeoutException(Phrase.Of("wsl.silent"));
         }
         return (process.ExitCode, output.ToArray(), error.ToArray());
     }
@@ -86,6 +86,6 @@ public static class WslDiscovery
     public static string Choose(IReadOnlyList<string> names)
     {
         var selected = names.FirstOrDefault(name => !name.StartsWith("docker-desktop", StringComparison.OrdinalIgnoreCase));
-        return selected ?? throw new InvalidOperationException("В WSL нет пользовательского дистрибутива");
+        return selected ?? throw new InvalidOperationException(Phrase.Of("wsl.none"));
     }
 }

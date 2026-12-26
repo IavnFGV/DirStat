@@ -20,7 +20,7 @@ def check(condition, name):
 partial = agent.parse_du('/home/u/.local/share/containers', 1, '2097152\t/x\n',
                          "du: cannot read directory 'a': Permission denied\n"
                          "du: cannot read directory 'b': Permission denied\n")
-check(partial['sizeGiB'] == 2.0 and partial['error'].startswith('Частично: не прочитано 2'), 'du partial size kept')
+check(partial['sizeGiB'] == 2.0 and partial['error'].startswith('Partly: 2 objects not read'), 'du partial size kept')
 check(agent.parse_du('/p', 0, '1048576\t/p\n', '') == {'path': '/p', 'sizeGiB': 1.0, 'error': None}, 'du success')
 failed = agent.parse_du('/p', 1, '', 'du: cannot access')
 check(failed['sizeGiB'] == 0 and 'cannot access' in failed['error'], 'du hard failure')

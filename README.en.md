@@ -1,0 +1,67 @@
+<p align="center"><img src="docs/images/flower.png" alt="" height="200"></p>
+<h1 align="center">Busy Sunflower</h1>
+<p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
+
+Shows what fills the disk and warns you when space is running out. A small Windows program that lives as a sunflower near the clock. It can look inside the disk of WSL too. It used to be called Disk Space Monitor.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/map-dark.png">
+  <img src="docs/images/en/map-light.png" alt="The map of a disk: every file is a block, its area is its size, its colour is its kind" width="900">
+</picture>
+
+## How to use it
+
+Press “Check the disk”. Every file becomes a block: the more space it takes, the larger the block, and the colour says what it is: video, programs, games, pictures.
+
+- A click on a block or on a line below opens the folder. To go back use the button, the right mouse button or Backspace.
+- Under the map there are the name, the path and the size of what the mouse points at. The button next to them or Ctrl+C copies the path.
+- “Types” shows the space by types of files.
+- The block of the WSL disk opens the map of what is inside.
+- The program deletes and changes nothing, it only shows.
+
+**While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers grow where the folders have been read. At the end their petals close up into the blocks. The button of every disk shows how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
+
+![A disk is being read](docs/images/en/reading.png)
+
+## The sunflower near the clock
+
+With plenty of space it holds its head high. The less is left, the lower the head, and when space is about to run out, a red dot lights up. It never blinks.
+
+- Point at it to see how much is left. A click opens the menu, a double click opens the map.
+- When space gets short or goes fast, a hint appears near the clock. The limits can be changed.
+- The cross only hides the window. “Exit” in the menu closes the program.
+
+<img src="docs/images/en/menu.png" alt="The menu near the clock" width="300"> <img src="docs/images/en/hint.png" alt="A hint: 6 GB left" width="320">
+
+## Installation
+
+Download `BusySunflower-…-win-x64-setup.exe` from [Releases](https://github.com/IavnFGV/DirStat/releases) and run it. It needs Windows 10 or 11 (x64). No administrator rights are needed, .NET is inside. To look inside WSL it needs Python 3 there, which is usually present.
+
+If you have Disk Space Monitor, close it first in its menu near the clock. The limits, the history and the maps will stay. If it started with Windows, Busy Sunflower will start now. The old folder of the program can be deleted afterwards.
+
+## Settings
+
+- **Disks:** how much is free, how fast it goes and for how long it will last. For WSL, who is writing to the disk now and which folders are the largest.
+- **Work:** the start with Windows, hints, WSL and the limits.
+- **Look:** light or dark, colours, language (Russian or English, changes at once), animation. At the very bottom is “Reset settings”: everything becomes as at the first start.
+
+![Disks](docs/images/en/disks.png)
+
+The data are in `%LOCALAPPDATA%\DiskSpaceMonitor`. They stay when the program is updated or removed. A broken file of settings is kept aside, and the program opens with the usual ones.
+
+## Updates and feedback
+
+- **Update:** the installed version, the new one, what has changed, and the button to update. The program asks GitHub for the list of versions after the start, once a day and when you open this page. Its own check can be turned off there. It downloads only when you press the button.
+- **Write to the developer:** a message goes only when you press the button, and you see everything in it first. If it cannot be sent, the archive is saved to the disk.
+- **The journal** has only the times of the disk checks, how they ended, and errors. It has no names of files, folders or disks. The maps of the disks are never sent.
+- **On the network** the program talks only to GitHub and to the feedback server of the author.
+
+## Why Sunflower
+
+The seeds of a sunflower lie in spirals with almost no gaps, and files on the map of a disk are packed just as tightly. There is also the myth of Clytie, who never took her eyes off the sun and became a flower. In Ovid it is a heliotrope; the sunflower came from America and took its place in later retellings. The program keeps its eyes on the disk in the same way. Its heroes are the seeds.
+
+It grows in the [Busy Garden](https://github.com/IavnFGV/busy-garden), a family of small programs by one author.
+
+## Development
+
+The code, how to build it and its parts are described in the [Russian README](README.md#разработка). Licence: [AGPL-3.0](LICENSE).

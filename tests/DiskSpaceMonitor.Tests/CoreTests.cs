@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using DiskSpaceMonitor;
 
 /// <summary>Data directory, settings, history and the decision to start the WSL agent.</summary>
@@ -18,6 +19,7 @@ internal static class CoreTests
             Config(Folder("config"));
             History(Folder("history"));
             Policy();
+            MapTests.Run(check, Folder("reading"));
             Stages(folder: Folder("stages"));
             await Manager(Folder("agent"));
             await Map(Folder("map"));
@@ -30,10 +32,10 @@ internal static class CoreTests
     {
         const long gib = 1L << 30;
         var half = new ScanReading(ScanStage.Reading, 10, 5 * gib, 10 * gib);
-        Check(half.Share == 0.5 && half.Text == "читаю, 50 %, 10 файлов", "scan stage shows the read share");
-        Check(new ScanReading(ScanStage.Reading, 10, 12 * gib, 10 * gib).Text.StartsWith("читаю, 99 %"), "a running scan never says 100 %");
-        Check(new ScanReading(ScanStage.Reading, 10, gib) is { Share: null } unknown && unknown.Text.Contains("файлов"), "unknown used space shows the file count");
-        Check(new ScanReading(ScanStage.Reading).Text == "начинаю", "a scan without counters is starting");
+        Check(half.Share == 0.5 && half.Text == "stage.reading 50, files 10", "scan stage shows the read share");
+        Check(new ScanReading(ScanStage.Reading, 10, 12 * gib, 10 * gib).Text.StartsWith("stage.reading 99, "), "a running scan never says 100 %");
+        Check(new ScanReading(ScanStage.Reading, 10, gib) is { Share: null } unknown && unknown.Text == "stage.reading-files files 10", "unknown used space shows the file count");
+        Check(new ScanReading(ScanStage.Reading).Text == "stage.starting", "a scan without counters is starting");
 
         var data = Directory.CreateDirectory(Path.Combine(folder, "data")).FullName;
         var target = Directory.CreateDirectory(Path.Combine(folder, "disk")).FullName;
@@ -65,7 +67,7 @@ internal static class CoreTests
         Check(Directory.GetFiles(target).Length == 6 && Directory.GetFiles(exe).Length == 8, "migration takes only data and leaves the originals");
         Put(target, "history.csv", "new");
         Put(exe, "config.json", "changed later", 20);
-        Check(DataMigration.Run(target, exe).Message is null && Text(target, "history.csv") == "new" && Text(target, "config.json") == "old config.json", "migration runs once");
+        Check(DataMigration.Run(target, exe).Error is null && Text(target, "history.csv") == "new" && Text(target, "config.json") == "old config.json", "migration runs once");
 
         var startup = folder("startup");
         Put(startup, "config.json", "from startup");
@@ -286,7 +288,7 @@ internal static class CoreTests
         Check(agent.State == AgentState.Running && wsl.Starts == 6, "click is not lost behind a check");
         wsl.Fails = true;
         await agent.RestartAsync();
-        Check(agent.State == AgentState.Unavailable && agent.Status.Contains("no python") && !agent.IsActive, "failed start is reported");
+        Check(agent.State == AgentState.Unavailable && agent.Status is { Key: "wsl.unavailable" } why && why.ToString().Contains("no python") && !agent.IsActive, "failed start is reported");
     }
 
     private static async Task Map(string directory)
@@ -297,10 +299,10 @@ internal static class CoreTests
         using var agent = new WslAgentManager("auto", "agent.py", directory, 5, logger, wsl, () => now);
         var source = new WslMapSource(agent, logger);
         await agent.KeepRunningAsync();
-        Check(!source.AutoScanWhenEmpty && source.EmptyHint is not null, "map does not wake sleeping WSL and says so");
+        Check(source.EmptyHint is not null, "map does not wake sleeping WSL and says so");
         source.StartScan(tryAdmin: false);
         await agent.KeepRunningAsync();
-        Check(wsl.Starts == 1 && source.Running && source.AutoScanWhenEmpty && source.EmptyHint is null, "scan button wakes WSL");
+        Check(wsl.Starts == 1 && source.Running && source.EmptyHint is null, "scan button wakes WSL");
         wsl.Fails = true;
         await agent.RestartAsync();
         source.StartScan(tryAdmin: false);
@@ -318,7 +320,7 @@ internal static class CoreTests
         var monitor = new SpaceMonitor(config, new HistoryStore(historyPath, 30), null, logger);
         var now = DateTimeOffset.UtcNow;
         var state = monitor.Poll(now);
-        Check(state is { Error: null, Level: DangerLevel.Warning, WslStatus: "отключен" } && state.MinFreeGiB == state.Drives[0].FreeGiB && state.Drives[0].TotalGiB > 0, "poll reads the disks");
+        Check(state is { Error: null, Level: DangerLevel.Warning, WslStatus.Key: "wsl.off" } && state.MinFreeGiB == state.Drives[0].FreeGiB && state.Drives[0].TotalGiB > 0, "poll reads the disks");
         Check(state.Drives[1].Error is not null && state.Alerts.Count == 1, "poll survives a missing disk and raises an alert");
         Check(monitor.Poll(now.AddMinutes(5)).Alerts.Count == 0 && monitor.Poll(now.AddMinutes(11)).Alerts.Count == 1, "alerts are not repeated too often");
         Check(File.ReadAllLines(historyPath).Length == 4, "poll writes history");
