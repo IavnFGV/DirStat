@@ -42,7 +42,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     internal MonitorState State { get; private set; } = new();
 
     /// <summary>Every disk that can be read, whichever one is open.</summary>
-    internal IReadOnlyList<MapSource> Disks { get; private set; } = [];
+    internal IReadOnlyList<MapSource> Disks { get; set; } = [];
 
     /// <summary>Only pictures are needed: no icon near the clock and nothing is watched.</summary>
     internal bool Still { get; init; }
@@ -53,6 +53,8 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     internal event Action? Read;
     /// <summary>A disk has been read, or it could not be.</summary>
     internal event Action<MapSource>? Ended;
+    /// <summary>A disk is being read from the beginning again, now with the rights.</summary>
+    internal event Action<MapSource>? Again;
 
     private static string ConfigFile => AppFolder.Of("config.json");
 
@@ -212,7 +214,19 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     internal void Check(MapSource disk, bool withRights = false)
     {
         if (withRights) admin.Add(disk);
-        if (disk.Running || reading.ContainsKey(disk)) return;
+        if (disk.Running || reading.ContainsKey(disk))
+        {
+            if (!withRights || !disk.CanElevate || disk.ElevationRefused || disk.WithRights || asking != null) return;
+            // It is being read already, but without the rights: it begins anew with them, if Windows gets a yes.
+            asking = disk;
+            try { disk.StartScan(true); }
+            finally { asking = null; }
+            if (!disk.WithRights) return;
+            reading[disk] = (Stopwatch.GetTimestamp(), true);
+            services.Log("disk_read_start", null, ("admin", true), ("wsl", false));
+            Again?.Invoke(disk);
+            return;
+        }
         reading[disk] = (Stopwatch.GetTimestamp(), admin.Contains(disk));
         services.Log("disk_read_start", null, ("admin", admin.Contains(disk)), ("wsl", disk is WslMapSource));
         try
@@ -275,6 +289,13 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (demo || Still) Show();
         else Poll();
         return saved;
+    }
+
+    /// <summary>How much is free on a disk, in words, or null when it is not watched.</summary>
+    internal string? Free(MapSource disk)
+    {
+        if (disk.ShortName == "WSL") return State.Wsl is { } wsl ? Speech.Text("disks.free-of", Units.GiB(Metrics.EffectiveWslFree(wsl.AvailableGiB, State.Vhdx?.HostFreeGiB)), Units.GiB(wsl.TotalGiB)) : null;
+        return State.Drives.FirstOrDefault(one => one.Name.TrimEnd('\\') == disk.ShortName) is { } known ? Speech.Text("disks.free-of", Units.GiB(known.FreeGiB), Units.GiB(known.TotalGiB)) : null;
     }
 
     /// <summary>A file that is the disk of WSL.</summary>

@@ -13,7 +13,8 @@ Shows what fills the disk and warns you when space is running out. A small Windo
 
 Press “Check the disk”. Every file becomes a block: the more space it takes, the larger the block, and the colour says what it is: video, programs, games, pictures.
 
-- A click on a block or on a line below opens the folder. To go back by one folder use the button, the right mouse button or Backspace. The button of the disk above leads to the whole disk at once.
+- A click on a block or on a line below opens the folder. The way to it appears under the map: every part of it can be pressed, “Back” leads one folder up, and so do the right mouse button and Backspace.
+- The disks stand in the title of the window. If there are many, the rest are under “more”. Checking all disks at once, or as administrator, is under the arrow beside “Check the disk”.
 - Under the map there are the name, the path and the size of what the mouse points at. The button next to them or Ctrl+C copies the path.
 - “By type” lays the same map out in another way: video, programs, pictures and the rest, with the biggest files of the whole disk inside, wherever they lie. A click on “Video and sound” leaves only them. Small files of one type are one block.
 - The block of the WSL disk opens the map of what is inside.
@@ -21,7 +22,7 @@ Press “Check the disk”. Every file becomes a block: the more space it takes,
 
 ![The map by types of files](docs/images/en/types.png)
 
-**While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers come up right behind it in the colours of the files just read. At the end the flowers become the blocks of files, the blocks draw together, and the names of the folders appear above them. The button of every disk shows how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
+**While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers come up right behind it in the colours of the files just read. At the end the flowers become the blocks of files, the blocks draw together, and the names of the folders appear above them. The marks on the button of every disk show how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
 
 ![A disk is being read](docs/images/en/reading.png)
 
