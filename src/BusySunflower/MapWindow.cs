@@ -204,41 +204,50 @@ internal sealed class MapWindow : Window
 
     private void Remember()
     {
-        if (app.Still || !IsVisible || WindowState == WindowState.Minimized || RestoreBounds is not { IsEmpty: false } at) return;
+        if (app.Still || away || !IsVisible || WindowState == WindowState.Minimized || RestoreBounds is not { IsEmpty: false } at) return;
         (app.Settings.MapMaximized, app.Settings.MapPlace, app.Settings.Disk) = (WindowState == WindowState.Maximized, [at.Left, at.Top, at.Width, at.Height], disk?.ShortName);
         app.Settings.Save();
     }
 
     /// <summary>Out of the icon near the clock.</summary>
-    internal void Open() => FrameFlight.Open(this, sign, app.NearClock, show: Appear);
+    internal void Open()
+    {
+        var screens = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var flies = Animations.Allowed && app.NearClock() is { } near && screens.Contains(near.TopLeft);
+        _ = FrameFlight.Open(this, sign, app.NearClock, show: flies || IsVisible ? null : Appear);
+    }
 
-    /// <summary>Shows the window, which FrameFlight keeps cloaked. Windows takes no pictures of a cloaked window, and those of a hidden one it may throw away,
-    /// so an empty window would be seen for a moment. The first picture is taken beyond the edge of the screens. tests/first_frame.py looks at that.</summary>
-    private void Appear()
+    private bool away; // Beyond the edge of the screens for a moment.
+
+    /// <summary>Without a flight. FrameFlight shows the window cloaked and soon uncloaks it, but its first picture may come later than that, and an empty window
+    /// would be seen for a moment. So it is uncloaked beyond the edge of the screens and comes to its place when it is drawn. tests/first_frame.py looks at that.</summary>
+    private async void Appear()
     {
         Show();
         var handle = new WindowInteropHelper(this).Handle;
-        if (!GetWindowRect(handle, out var place)) return;
+        if (away || !GetWindowRect(handle, out var place)) return;
+        away = true;
         SetWindowPos(handle, 0, place.Left, GetSystemMetrics(ScreensTop) + GetSystemMetrics(ScreensHeight) + 100, 0, 0, NoSize | OnlyMove);
-        WindowFrame.Cloak(this, false);
-        Drawn();
-        WindowFrame.Cloak(this, true); // It is not for this method to say when the window is seen.
-        SetWindowPos(handle, 0, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, OnlyMove);
-    }
-
-    /// <summary>Waits until the window is drawn: that is done by another thread.</summary>
-    private void Drawn()
-    {
-        var (wait, frames) = (new DispatcherFrame(), 0);
-        void Count(object? sender, EventArgs e) => wait.Continue = ++frames < 3; // The third is asked for when the first is ready.
-        var late = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Send, (_, _) => wait.Continue = false, Dispatcher);
-        CompositionTarget.Rendering += Count;
-        try { Dispatcher.PushFrame(wait); }
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle); // It is uncloaked before that.
+            await Drawn();
+        }
         finally
         {
-            CompositionTarget.Rendering -= Count;
-            late.Stop();
+            SetWindowPos(handle, 0, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, OnlyMove);
+            away = false;
         }
+    }
+
+    /// <summary>Until the window is drawn: that is done by another thread.</summary>
+    private static async Task Drawn()
+    {
+        var (ready, frames) = (new TaskCompletionSource(), 0);
+        void Count(object? sender, EventArgs e) { if (++frames == 3) ready.TrySetResult(); } // The third is asked for when the first is ready.
+        CompositionTarget.Rendering += Count;
+        await Task.WhenAny(ready.Task, Task.Delay(1000));
+        CompositionTarget.Rendering -= Count;
         for (var i = 0; i < 2; i++) _ = DwmFlush(); // And until Windows has taken the picture.
     }
 
