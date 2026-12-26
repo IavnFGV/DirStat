@@ -62,6 +62,4 @@ The seeds of a sunflower lie in spirals with almost no gaps, and files on the ma
 
 It grows in the [Busy Garden](https://github.com/IavnFGV/busy-garden), a family of small programs by one author.
 
-## Development
-
 The code, how to build it and its parts are described in the [Russian README](README.md#разработка). Licence: [AGPL-3.0](LICENSE).
