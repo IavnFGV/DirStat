@@ -33,6 +33,7 @@ internal sealed class MapView : FrameworkElement
     private double share, shown, began, last, changed = double.NegativeInfinity;
     private (Box Whole, Box Part, bool Deeper)? zoom;
     private bool running;
+    private double drawn = -1;
     private int planted, up;
     private MapLayout? known;
 
@@ -177,7 +178,7 @@ internal sealed class MapView : FrameworkElement
             Show(tree, order);
             return;
         }
-        (scene, node, this.order, share) = (Scene.Closing, tree, order, 1);
+        (scene, node, this.order, share, drawn) = (Scene.Closing, tree, order, 1, -1);
         map = MapLayout.Of(tree, Bounds, LeastArea, order);
         // They are drawn once and beforehand, though nobody sees them yet: then nothing heavy is left for the time of the motion.
         blocks.CacheMode = names.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -383,13 +384,21 @@ internal sealed class MapView : FrameworkElement
         }
         shown = RaySignShape.Mix(shown, 1, 1 - Math.Exp(-5 * Math.Clamp(now - last, 0, .1)));
         var closed = Math.Clamp((now - began) / Field.Close, 0, 1);
-        if (closed >= 1) { Settle(); return; }
+        // One after another: the petals become blocks, the blocks make place for the names, the names appear.
+        var after = now - began - Field.Close - Seconds("lap-fade");
+        var gathered = Math.Clamp(after / Seconds("morph"), 0, 1);
+        var named = Math.Clamp((after - Seconds("morph")) / Seconds("load-fade"), 0, 1);
+        if (named >= 1) { Settle(); return; }
         before.Opacity = 0;
-        field.Whole.Opacity = 1;
+        // The same blocks with even corners lie below.
+        (field.Whole.Opacity, blocks.Opacity, names.Opacity) = (1 - named, named > 0 ? 1 : .004, Math.Max(named, .004));
+        if (closed >= 1)
+        {
+            if (gathered != drawn) field.Gather(MotionEase.At("morph", gathered));
+            drawn = gathered;
+            return;
+        }
         field.Draw(shown, MotionEase.At("hero-run", closed), 1 - Math.Clamp((shown - .97) / .025, 0, 1), now);
-        // The petals have uncovered the blocks by themselves. The real ones come over them only to make the corners even.
-        blocks.Opacity = Math.Clamp((closed - .9) / .1, .004, 1);
-        names.Opacity = Math.Clamp((closed - .8) / .2, .004, 1);
     }
 
     // ---------------------------------------------------------------- the mouse

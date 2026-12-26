@@ -170,10 +170,11 @@ internal static class Pictures
             await Task.Delay(1500);
             var size = map.View.RenderSize;
             var (film, watch) = (new List<BitmapSource>(), System.Diagnostics.Stopwatch.StartNew());
-            var (last, longest, frames) = (0d, 0d, 0);
+            var (last, frames, waits) = (0d, 0, new List<(double Long, double At)>());
             void Count(object? sender, EventArgs e)
             {
-                (longest, last, frames) = (Math.Max(longest, watch.Elapsed.TotalMilliseconds - last), watch.Elapsed.TotalMilliseconds, frames + 1);
+                waits.Add((watch.Elapsed.TotalMilliseconds - last, last));
+                (last, frames) = (watch.Elapsed.TotalMilliseconds, frames + 1);
             }
             // Once to measure, once to look: a picture takes longer than a frame.
             foreach (var look in new[] { false, true })
@@ -182,7 +183,8 @@ internal static class Pictures
                 map.Progress();
                 await Task.Delay(1500);
                 disks[0].Held = null;
-                (last, longest, frames) = (0, 0, 0);
+                (last, frames) = (0, 0);
+                waits.Clear();
                 watch.Restart();
                 if (!look) CompositionTarget.Rendering += Count;
                 map.View.Finish(disks[0].Load().Tree!, disks[0].Load().ReadOrder);
@@ -198,7 +200,7 @@ internal static class Pictures
                 }
                 CompositionTarget.Rendering -= Count;
                 for (var i = 0; i < film.Count; i++) File.WriteAllBytes(Path.Combine(folder, $"film-{i:00}.png"), Png(film[i]));
-                if (!look) File.WriteAllText(Path.Combine(folder, "film.txt"), $"{frames} frames in {watch.ElapsedMilliseconds} ms, the longest {longest:0} ms");
+                if (!look) File.WriteAllText(Path.Combine(folder, "film.txt"), $"{frames} frames in {watch.ElapsedMilliseconds} ms, the longest: {string.Join(", ", waits.OrderByDescending(one => one.Long).Take(5).Select(one => $"{one.Long:0} ms at {one.At:0}"))}");
                 disks[0].Held = .62;
             }
             disks[0].Held = null;

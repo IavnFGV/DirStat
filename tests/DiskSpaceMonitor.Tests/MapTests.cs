@@ -32,6 +32,9 @@ internal static class MapTests
             foreach (var b in whole.Leaves)
                 if (a != b && Math.Min(a.Box.Right, b.Box.Right) - Math.Max(a.Box.X, b.Box.X) > .01 && Math.Min(a.Box.Bottom, b.Box.Bottom) - Math.Max(a.Box.Y, b.Box.Y) > .01) apart = false;
         check(apart, "blocks do not lie on one another");
+        check(Math.Abs(whole.Leaves.Sum(leaf => leaf.Full.Area) - bounds.Area) < 1 && whole.Leaves.Sum(leaf => leaf.Box.Area) < bounds.Area - 1, "without the names the blocks fill the whole map");
+        var sides = whole.Leaves.SelectMany(a => whole.Leaves.Where(b => a != b).Select(b => (a, b)));
+        check(sides.All(pair => (pair.a.Box.Right > pair.b.Box.X + .01 || pair.a.Full.Right <= pair.b.Full.X + .01) && (pair.a.Box.Bottom > pair.b.Box.Y + .01 || pair.a.Full.Bottom <= pair.b.Full.Y + .01 || pair.a.Full.Right <= pair.b.Full.X + .01 || pair.b.Full.Right <= pair.a.Full.X + .01)), "and every block is beside the same neighbours");
         // The main promise of the map: what has grown stays where it is.
         for (var ready = 1; ready <= order.Length; ready++)
         {

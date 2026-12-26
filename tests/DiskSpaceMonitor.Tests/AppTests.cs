@@ -173,7 +173,7 @@ internal static class AppTests
         heights.Add(map.View.ActualHeight);
         Check(end > 0 && map.Node != null && !words, "a disk that has been read is never called unread");
         Check(heights.Count == 1 && Says(map, "закрыта для обычного"), $"the message does not move the map: {string.Join(' ', heights)}");
-        Check(!Animations.Allowed || closing > 0 && whole > 2, $"the flowers turn into the map to the end: {whole:0.0} s");
+        Check(!Animations.Allowed || closing > 0 && whole > 3.5, $"the flowers turn into the map to the end: {whole:0.0} s");
         (disk.Slow, disk.Partly) = (0, false);
         Animations.User = false;
     }
