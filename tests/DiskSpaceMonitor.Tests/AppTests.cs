@@ -30,6 +30,7 @@ internal static class AppTests
             }
             catch (Exception error) { problem = error; }
         });
+        thread.IsBackground = true; // A window that hangs must not hold the whole check.
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         if (!thread.Join(TimeSpan.FromMinutes(2))) throw new TimeoutException("the windows do not end");
@@ -115,7 +116,8 @@ internal static class AppTests
             Check(Inside<Marks>(map).Select(marks => marks.Share).SequenceEqual([.5, .25, .125], new Close()), $"and by the marks, animation: {motion}");
             var before = map.View.Frames;
             await Task.Delay(700);
-            Check(motion ? map.View.Frames > before + 5 : map.View.Frames == before, $"frames only with animation: {motion}");
+            // The build server has the animation of Windows turned off, and that is obeyed too.
+            Check(Animations.Allowed ? map.View.Frames > before + 5 : map.View.Frames == before, $"frames only with animation: {motion}");
         }
         foreach (var disk in disks) disk.Held = null;
         map.View.Finish(disks[0].Load().Tree!, disks[0].Load().ReadOrder);
