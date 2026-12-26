@@ -26,6 +26,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private MapWindow? map;
     private SettingsWindow? settings;
     private AgentState? agentWas;
+    private (string, PlantPose, bool)? near;
     private bool closing, pretended;
 
     internal AppSettings Settings { get; private set; } = new();
@@ -156,9 +157,13 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         Say(Phrases.State(State, Config), Mood.Worst(State) is { } disk ? Speech.Text("disks.free-of", Units.GiB(disk.FreeGiB), Units.GiB(disk.TotalGiB)) : Speech.Text("state.unknown-more"));
     }
 
+    // The disks are asked every five seconds, but a picture is drawn only when it has become another one.
     private void Show()
     {
-        tray?.Update(Phrases.Tip(State, Config), Mood.Clock(Mood.Pose(State, Config), State.Level == DangerLevel.Emergency));
+        var (tip, pose, alarm) = (Phrases.Tip(State, Config), Mood.Pose(State, Config), State.Level == DangerLevel.Emergency);
+        pose = pose with { Fill = Math.Round(pose.Fill, 2), Mood = Math.Round(pose.Mood, 2) };
+        if ((tip, pose, alarm) != near) tray?.Update(tip, Mood.Clock(pose, alarm));
+        near = (tip, pose, alarm);
         menu?.SetState(Phrases.State(State, Config));
     }
 
