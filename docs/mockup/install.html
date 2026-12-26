@@ -18,10 +18,10 @@ ul{padding-left:20px;margin:8px 0;max-width:74ch}li{margin:4px 0}
 @media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.bar{position:static}}
 </style></head><body><main>
 <h1>Пока ставится обновление</h1>
-<p>Программа закрыта, файлы заменяются. Вместо окна установщика видно только это окошко. Рисунок растёт вместе с процентами, а не по часам. Выберите вариант: первый или второй.</p>
+<p>Программа закрыта, файлы заменяются. Вместо окна установщика видно только это окошко. Рисунок растёт вместе с процентами, а не по часам. Автор выбрал первый вариант 26 декабря 2026 года.</p>
 <div class="bar"><button class="main" id="play">Показать установку</button><label><span>Поставлено</span><input type="range" id="share" min="0" max="100" value="0" aria-label="Сколько поставлено"><b id="much">0 %</b></label><button id="still" aria-pressed="false">Без анимации</button><button id="theme" aria-pressed="false">Тёмная тема</button></div>
 <div class="two">
-<section class="one"><h2>1. Из семечка</h2><p>Советую его. Семечко лежит в земле, из него тянется стебель, раскрываются листья, потом лепестки по кругу, один за другим.</p><div class="desk"><div class="win"><canvas data-draw="seed"></canvas>Ставим обновление<small></small></div></div><div class="film" data-draw="seed"></div></section>
+<section class="one"><h2>1. Из семечка</h2><p>Выбран. Семечко лежит в земле, из него тянется стебель, раскрываются листья, потом лепестки по кругу, один за другим.</p><div class="desk"><div class="win"><canvas data-draw="seed"></canvas>Ставим обновление<small></small></div></div><div class="film" data-draw="seed"></div></section>
 <section class="one"><h2>2. Грядка</h2><p>Пять семечек лежат в ряд. Подсолнухи всходят слева направо: каждый – пятая часть установки.</p><div class="desk"><div class="win"><canvas data-draw="bed"></canvas>Ставим обновление<small></small></div></div><div class="film" data-draw="bed"></div></section>
 </div>
 <h2 style="margin-top:36px">Как это ведёт себя</h2>
@@ -48,8 +48,8 @@ const part = ([a, b, c], t) => { const m = (p, q) => [mix(p[0], q[0], t), mix(p[
 function flower(g, x, ground, R, height, grow, moment = null, late = 0) {
   const big = R > 25, wave = moment === null ? 0 : Math.sin(TAU * moment), top = ground - height, stem = smooth(grow / .28);
   if (stem > 0) { const n = big ? 4 : 2; for (let i = 0; i < n; i++) { const u = (i / (n - 1) * 2 - 1) * R * (big ? .035 : .05); line(g, part([[x + u * 1.5, ground], [x + u, mix(ground, top, .5)], [x + u * .7, top + R * .5]], stem), Math.max(.8, R * .022), C.second); } }
-  for (const s of [-1, 1]) { const k = smooth((grow - (s < 0 ? .14 : .2)) / .16); if (k <= 0) continue; const fy = mix(ground, top + R, s < 0 ? .3 : .52), tx = x + s * R * .72, ty = fy - R * .26, dx = tx - x, dy = ty - fy, at = (t, u) => [x + dx * t * k - dy * u * k, fy + dy * t * k + dx * u * k], n = big ? 5 : 3;
-    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, far = Math.abs(u) ** 1.5; line(g, [at(.1 + .1 * far, u * .1), at(.5, u * .42), at(1 - .24 * far, u * .12)], Math.max(.8, R * .026), C.second); } }
+  for (const s of [-1, 1]) { const k = smooth((grow - (s < 0 ? .14 : .2)) / .16); if (k <= 0) continue; const fy = mix(ground, top + R, s < 0 ? .3 : .52), tx = x + s * R * .72, ty = fy - R * .26, dx = tx - x, dy = ty - fy, at = (t, u) => [x + dx * t - dy * u, fy + dy * t + dx * u], n = big ? 5 : 3;
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, far = Math.abs(u) ** 1.5; line(g, part([at(.1 + .1 * far, u * .1), at(.5, u * .42), at(1 - .24 * far, u * .12)], k), Math.max(.8, R * .026), C.second); } }
   const n = big ? 14 : 12, veins = big ? 5 : 3, w = Math.max(.7, clamp((big ? .125 : .16) / veins, .012, .07) * R), turn = wave * .05;
   const spot = (a, r) => { a += turn * r + (moment === null ? 0 : .05 * Math.sin(a * 2) * wave * r); return [x + Math.sin(a) * r * R, top - Math.cos(a) * r * R]; };
   for (let i = 0; i < n; i++) { const a = i * TAU / n, k = smooth((grow - .3 - .6 * i / n) / .1); if (k <= 0) continue;

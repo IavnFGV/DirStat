@@ -225,6 +225,27 @@ internal static class AppTests
         await Task.Delay(600);
     }
 
+    /// <summary>The movie of an installation: it only grows, and the round begins and ends where it has stopped.</summary>
+    private static void Installs()
+    {
+        byte[] Dots(Action<DrawingContext> draw)
+        {
+            var visual = new DrawingVisual();
+            using (var canvas = visual.RenderOpen()) draw(canvas);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(144, 144, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var dots = new byte[144 * 144 * 4];
+            bitmap.CopyPixels(dots, 144 * 4, 0);
+            return dots;
+        }
+        var (movie, box) = (Planting.Movie, new Rect(0, 0, 144, 144));
+        var steps = Enumerable.Range(0, 21).Select(i => Dots(canvas => movie.Draw(canvas, box, i / 20d)).Where((_, at) => at % 4 == 3).ToArray()).ToArray();
+        Check(steps.Zip(steps.Skip(1)).All(pair => pair.Second.Sum(dot => dot) > pair.First.Sum(dot => dot)), "every step of an installation is seen");
+        Check(steps.Zip(steps.Skip(1)).All(pair => pair.First.Zip(pair.Second).Count(dot => dot.First - dot.Second > 60) == 0), "what has grown stays in its place");
+        var (end, begin, back) = (Dots(canvas => movie.Draw(canvas, box, 1)), Dots(canvas => movie.Ready!(canvas, box, 0)), Dots(canvas => movie.Ready!(canvas, box, 1)));
+        Check(end.SequenceEqual(begin) && end.Zip(back).All(dot => Math.Abs(dot.First - dot.Second) < 3), "the round begins and ends at rest");
+    }
+
     private static bool Says(DependencyObject root, string words) => Inside<TextBlock>(root).Any(block => block.IsVisible && block.Text.Contains(words));
 
     private static async Task Windows(App app, MapWindow map, SettingsWindow settings)
@@ -289,6 +310,7 @@ internal static class AppTests
         await Task.Delay(400);
         Check(map.View.Frames == rest, "after the end nothing is drawn");
         Animations.User = false;
+        Installs();
         await Rights(app);
         await End(app, map, disks[2]);
 

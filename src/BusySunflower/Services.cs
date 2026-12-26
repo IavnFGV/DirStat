@@ -49,7 +49,7 @@ internal sealed class Services : IDisposable
 
     internal bool HasUpdate => Checker.State == UpdateState.Available;
 
-    internal UpdateSource Source => new(App, Checker) { Download = Download, Install = Install };
+    internal UpdateSource Source => new(App, Checker) { Download = Download, Install = Install, Installing = Planting.Movie };
 
     /// <summary>After the start and then once a day, without words if there is no network.</summary>
     internal void Start()

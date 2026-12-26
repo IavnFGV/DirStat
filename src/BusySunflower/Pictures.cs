@@ -106,6 +106,7 @@ internal static class Pictures
         (settings.Width, settings.Height) = (settings.MinWidth, settings.MinHeight);
         await Everywhere(() => Sections("narrow")); // Also with a new version.
         await Loads();
+        Installs();
         await Film();
         return;
 
@@ -168,6 +169,27 @@ internal static class Pictures
             }
             Save(whole, new(260 * moments.Length, 306), Path.Combine(folder, "loads.png"));
             await Settle();
+        }
+
+        // The installation, moment by moment: how it grows, then a round while the program opens.
+        void Installs()
+        {
+            const int side = 144, frames = 9;
+            foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Dark })
+            {
+                app.Theme.Choose(choice);
+                var whole = new DrawingVisual();
+                using (var canvas = whole.RenderOpen())
+                {
+                    canvas.DrawRectangle(SceneLayer.BrushFor("Raised"), null, new(0, 0, side * frames, side * 2));
+                    for (var i = 0; i < frames; i++)
+                    {
+                        Planting.Movie.Draw(canvas, new(side * i, 0, side, side), i / (frames - 1d));
+                        Planting.Movie.Ready!(canvas, new(side * i, side, side, side), i / (frames - 1d));
+                    }
+                }
+                Save(whole, new(side * frames, side * 2), Path.Combine(folder, $"installs-{Name()}.png"));
+            }
         }
 
         // How the petals close up into the blocks, moment by moment.

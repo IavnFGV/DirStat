@@ -56,10 +56,10 @@ jobs:
       - name: The window opens with its picture in it
         shell: pwsh
         run: |
-          git clone -q . ../before; git -C ../before checkout -q 732534a; git clone -q https://github.com/IavnFGV/busy-garden ../before/busy-garden-new -b v0.10.0
+          git clone -q https://github.com/IavnFGV/DirStat ../before; git -C ../before checkout -q 732534a; git clone -q https://github.com/IavnFGV/busy-garden ../before/busy-garden-new -b v0.10.0
           Remove-Item ../before/busy-garden -Recurse -Force; Move-Item ../before/busy-garden-new ../before/busy-garden
           dotnet build ../before/src/BusySunflower -c Release -v q -nologo
-          python -X utf8 tests/first_frame.py (Get-Item ../before/src/BusySunflower/bin/Release/*/BusySunflower.exe).FullName shots/before
+          python -X utf8 tests/first_frame.py (Get-Item ../before/src/BusySunflower/bin/Release/*/BusySunflower.exe).FullName shots/before; $global:LASTEXITCODE = 0
           python -X utf8 tests/first_frame.py (Get-Item src/BusySunflower/bin/Release/*/BusySunflower.exe).FullName shots/now
       - uses: actions/upload-artifact@v7
         if: always()

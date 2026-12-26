@@ -212,15 +212,11 @@ internal sealed class MapWindow : Window
     /// <summary>Out of the icon near the clock.</summary>
     internal void Open() => FrameFlight.Open(this, sign, app.NearClock, show: Appear);
 
-    private bool painted;
-
-    /// <summary>Shows the window, which FrameFlight keeps cloaked. Windows takes no pictures of a cloaked window that has none yet, so the first time an empty one
-    /// would be seen for a moment. Its first picture is taken beyond the edge of the screens; later it keeps the last one.</summary>
+    /// <summary>Shows the window, which FrameFlight keeps cloaked. Windows takes no pictures of a cloaked window, and those of a hidden one it may throw away,
+    /// so an empty window would be seen for a moment. The first picture is taken beyond the edge of the screens. tests/first_frame.py looks at that.</summary>
     private void Appear()
     {
         Show();
-        if (painted) return;
-        painted = true;
         var handle = new WindowInteropHelper(this).Handle;
         if (!GetWindowRect(handle, out var place)) return;
         SetWindowPos(handle, 0, place.Left, GetSystemMetrics(ScreensTop) + GetSystemMetrics(ScreensHeight) + 100, 0, 0, NoSize | OnlyMove);

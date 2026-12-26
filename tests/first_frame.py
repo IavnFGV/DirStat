@@ -1,6 +1,6 @@
 """Whether a window opens with its picture in it: python -X utf8 tests/first_frame.py <BusySunflower.exe> [folder for pictures]
 
-Starts --demo with its own folder of data and looks at the real screen as often as it can, with animation and without it, the first time and the second.
+Starts --demo with its own folder of data and looks at the real screen as often as it can, with animation and without it, the first time and later.
 A window of one colour is an empty one, and nobody may see it. It covers the screen for some seconds, so it is for a disposable Windows. Windows only.
 """
 import ctypes, json, os, pathlib, struct, subprocess, sys, tempfile, time, zlib
@@ -86,12 +86,13 @@ def main():
                 process, name = start(), f'{theme}{"-animation" if animation else ""}'
                 try:
                     fine &= opening(process, screen, f'{name}-first', folder)
-                    USER.PostMessageW(w.HWND(window(process)[0]), 0x10, 0, 0)  # The cross only hides it.
-                    limit = time.perf_counter() + 10
-                    while window(process) and time.perf_counter() < limit: time.sleep(.05)
-                    time.sleep(1)
-                    start()
-                    fine &= opening(process, screen, f'{name}-second', folder)
+                    for again in range(1 if animation else 3):
+                        USER.PostMessageW(w.HWND(window(process)[0]), 0x10, 0, 0)  # The cross only hides it.
+                        limit = time.perf_counter() + 10
+                        while window(process) and time.perf_counter() < limit: time.sleep(.05)
+                        time.sleep(1)
+                        start()
+                        fine &= opening(process, screen, f'{name}-again-{again}', folder)
                 finally:
                     if leave := KERNEL.OpenEventW(2, False, f'Local\\BusySunflower.Exit.{process.pid}'): KERNEL.SetEvent(P(leave))
                     try: process.wait(15)
