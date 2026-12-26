@@ -77,7 +77,7 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 Name: "{group}\{cm:Name}"; Filename: "{app}\app\BusySunflower.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DiskSpaceMonitor"; ValueData: """{app}\app\BusySunflower.exe"""; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DiskSpaceMonitor"; ValueData: """{app}\app\BusySunflower.exe"" --with-windows"; Tasks: autostart
 
 [Run]
 Filename: "{app}\app\BusySunflower.exe"; Description: "{cm:Show}"; Flags: postinstall nowait skipifsilent
@@ -167,6 +167,6 @@ begin
   if Step <> usUninstall then exit;
   { Another copy of the program may have its own line there. }
   if RegQueryStringValue(HKCU, RunKey, 'DiskSpaceMonitor', Command) and
-    (CompareText(Command, '"' + ExpandConstant('{app}\app\BusySunflower.exe') + '"') = 0) then
+    (Pos(Lowercase('"' + ExpandConstant('{app}\app\BusySunflower.exe') + '"'), Lowercase(Command)) = 1) then
     RegDeleteValue(HKCU, RunKey, 'DiskSpaceMonitor');
 end;

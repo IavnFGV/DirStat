@@ -86,7 +86,7 @@ function Read-Worker { $line = $worker.StandardOutput.ReadLineAsync(); if (-not 
 try {
     Check ((Install $setup '/TASKS=autostart') -eq 0) 'installs silently'
     Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith((Get-Version $setup))) 'the version is right'
-    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`"") 'it will start together with Windows'
+    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`" --with-windows") 'it will start together with Windows'
     Check (Test-Path "$app\app\licenses\Onest-OFL.txt") 'the licence of the font is there'
     Check ((Test-Path "$app\app\wsl\agent.py") -and (Test-Path "$app\app\wsl\treescan.py")) 'the part for WSL is there'
 
@@ -101,7 +101,7 @@ try {
     foreach ($i in 1..60) { if (Test-Path "$data\history.csv") { break }; Start-Sleep -Milliseconds 500 }
     Check ((Get-Content "$data\history.csv" -Raw) -match 'C:') 'the disks are asked and remembered'
     Check ((Get-Content "$data\config.json" -Raw) -match '77') 'the data of the earlier program are here'
-    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`"") 'and Windows starts this program instead of it'
+    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`" --with-windows") 'and Windows starts this program instead of it'
     $again = Start-Process $exe -PassThru
     $null = $again.Handle
     Check ($again.WaitForExit(15000)) 'a second start does not stay'
@@ -115,7 +115,10 @@ try {
     $journal = [string](Get-Content "$data\events.jsonl" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue)
     $journal | Out-Host
     Check ($journal -notmatch 'crash' -and $journal -notmatch [regex]::Escape($work)) 'the journal has neither failures nor paths'
+    Check ($journal -match '"operation":"start"' -and $journal -match '"operation":"ready"' -and $journal -match '"operation":"state"' -and $journal -match '"operation":"place"') 'the journal tells about the start, the choices and the place'
+    Check ($journal -notmatch [regex]::Escape($env:USERNAME) -and $journal -notmatch [regex]::Escape($env:COMPUTERNAME)) 'and has no names'
     Leave $window 'it leaves when the installer asks'
+    Check ((Get-Content "$data\events.jsonl" -Raw -Encoding UTF8) -match '"why":"installer"') 'and the journal tells why'
 
     '{"Hints":false,"Pair":"berry"}' | Set-Content "$demoData\settings.json" -Encoding ASCII
     'old' | Set-Content "$app\app\old-module.dll"
@@ -169,7 +172,7 @@ try {
     $links = @($names | ForEach-Object { "$menu\$_" } | Where-Object { Test-Path $_ } | Get-ChildItem -Filter *.lnk)
     Check ($links.Count -eq 1) 'there is one shortcut'
     Check ((Get-Content "$demoData\settings.json" -Raw) -match '"Pair":\s*"berry"') 'settings are kept'
-    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`"") 'the choice about Windows start is kept'
+    Check ((Get-ItemProperty $runKey).DiskSpaceMonitor -eq "`"$exe`" --with-windows") 'the choice about Windows start is kept'
     Leave $window 'it leaves'
 
     Check ((Run "$app\unins000.exe" @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')) -eq 0) 'uninstalls'

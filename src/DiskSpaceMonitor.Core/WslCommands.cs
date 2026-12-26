@@ -20,6 +20,21 @@ public sealed class WslCommands : IWslCommands
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
+    /// <summary>To repeat a failure another program may answer instead, for example slowly: tests/fake-wsl.cmd.</summary>
+    private static string Exe => Environment.GetEnvironmentVariable("BUSY_SUNFLOWER_WSL") is { Length: > 0 } other ? other : "wsl.exe";
+
+    /// <summary>"2.6.1.0", "old" for one that does not tell, or "none". Does not wake WSL.</summary>
+    public static async Task<string> VersionAsync()
+    {
+        try
+        {
+            var (code, output, _) = await RunAsync("--version");
+            var version = System.Text.RegularExpressions.Regex.Match(string.Join('\n', WslDiscovery.ParseList(output)), @"\d+(\.\d+){2,3}");
+            return code == 0 && version.Success ? version.Value : "old";
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException or IOException or InvalidOperationException) { return ex is TimeoutException ? "silent" : "none"; }
+    }
+
     public async Task<string> ResolveAsync(string configured)
     {
         if (!string.Equals(configured, "auto", StringComparison.OrdinalIgnoreCase)) return configured;
@@ -45,14 +60,14 @@ public sealed class WslCommands : IWslCommands
 
     public Process Start(string distribution, IEnumerable<string> command)
     {
-        var info = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
+        var info = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
         foreach (var argument in new[] { "-d", distribution, "--exec" }.Concat(command)) info.ArgumentList.Add(argument);
         return Process.Start(info)!;
     }
 
     private static async Task<(int Code, byte[] Output, byte[] Error)> RunAsync(params string[] arguments)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo("wsl.exe", arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true } };
+        using var process = new Process { StartInfo = new ProcessStartInfo(Exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true } };
         process.Start();
         using var output = new MemoryStream();
         using var error = new MemoryStream();

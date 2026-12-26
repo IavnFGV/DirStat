@@ -19,19 +19,34 @@ internal static class Program
 
         using var services = new Services(demo);
         var rescue = arguments.Contains(Crash.Argument);
+        // Before the common watch: that one may start another copy.
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => services.Run.Exit("crash");
         Crash.Watch(services.Journal, demo || rescue ? null : Crash.Restart);
-        if (rescue) return services.Rescue();
+        if (rescue)
+        {
+            services.Run.Start("rescue", "crash");
+            var ended = services.Rescue();
+            services.Run.Exit("person");
+            return ended;
+        }
 
         // One program near the clock for one folder of data. A second start shows the window of the first.
-        var copy = demo ? ".Demo" : "";
+        var copy = (demo ? ".Demo" : "") + AppFolder.Mark;
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BusySunflower.Show" + copy, out var first);
         if (!first) { show.Set(); return 0; }
         // The installer asks for this before it replaces the files.
         using var leave = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\BusySunflower.Exit.{Environment.ProcessId}");
-        var app = new App(services, demo, arguments.Contains("--updated"));
+        var updated = arguments.Contains("--updated");
+        services.Run.Start(demo ? "demo" : updated ? "updated" : "usual", updated ? "update" : arguments.Contains(StartupRegistration.Argument) ? "windows" : "person");
+        var app = new App(services, demo, updated);
         var shown = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(app.ShowMap), null, Timeout.Infinite, false);
-        var left = ThreadPool.RegisterWaitForSingleObject(leave, (_, _) => app.Dispatcher.BeginInvoke(app.End), null, Timeout.Infinite, true);
-        try { return app.Run(); }
+        var left = ThreadPool.RegisterWaitForSingleObject(leave, (_, _) => app.Dispatcher.BeginInvoke(() => app.End("installer")), null, Timeout.Infinite, true);
+        try
+        {
+            var code = app.Run();
+            services.Run.Exit("unknown"); // Only when nobody has told the reason.
+            return code;
+        }
         finally { shown.Unregister(null); left.Unregister(null); }
     }
 }

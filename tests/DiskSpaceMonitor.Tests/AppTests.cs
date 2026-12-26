@@ -19,6 +19,7 @@ internal static class AppTests
         Check = check;
         Words();
         Files();
+        Runs();
         Exception? problem = null;
         var folder = Path.Combine(Path.GetTempPath(), "busy-sunflower-tests-" + Guid.NewGuid().ToString("N"));
         var thread = new Thread(() =>
@@ -51,6 +52,45 @@ internal static class AppTests
         static string Places(string text) => string.Join(' ', Regex.Matches(text, @"\{\d\}").Select(one => one.Value).Distinct().Order());
         Check(russian.All(one => Places(one.Value) == Places(english[one.Key])), "both languages have the same places for values");
         Check(!english.Values.Any(text => text.Any(letter => letter is >= 'Ѐ' and <= 'ӿ')), "no Russian in the English texts");
+    }
+
+    private static void Runs()
+    {
+        var was = (AppFolder.Path, AppFolder.Usual);
+        var root = Path.Combine(Path.GetTempPath(), "busy-sunflower-runs-" + Guid.NewGuid().ToString("N"));
+        (AppFolder.Path, AppFolder.Usual) = (Path.Combine(root, "demo"), root);
+        try
+        {
+            using (var usual = new Services(demo: false))
+            {
+                var run = usual.Run;
+                run.Start("usual", "windows");
+                run.State(("theme", "Dark"), ("disks", 3));
+                run.State(("theme", "Dark"), ("disks", 3));
+                run.State(("theme", "Light"), ("disks", 3));
+                foreach (var ms in new[] { 40, 60, 900, 2500, 2600 }) run.Work("wsl_running", "none", TimeSpan.FromMilliseconds(ms));
+                run.Work("wsl_running", "TimeoutException", TimeSpan.FromSeconds(20), failed: true);
+                run.Exit("windows");
+                run.Exit("person");
+            }
+            using var demo = new Services(demo: true);
+            demo.Run.Start("demo", "person");
+            var report = BusyGarden.Support.Feedback.Describe(demo.Feedback.Build(true, "", null));
+            var lines = demo.Journal.Read().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            string[] Of(string operation, string field) => [.. lines.Where(line => line.GetProperty("operation").GetString() == operation).Select(line => line.GetProperty("attributes").GetProperty(field).ToString())];
+            Check(Of("state", "theme").SequenceEqual(["Dark", "Light"]), "the same choices are written once");
+            Check(Of("wsl_running", "ms").SequenceEqual(["40", "2500", "20000"]), "a repeated call is written when it is much slower or ends in another way");
+            Check(Of("exit", "why").SequenceEqual(["windows"]), "one reason of the end");
+            Check(lines.Take(lines.Length - 1).Select(line => line.GetProperty("attributes").GetProperty("run").GetString()).Distinct().Count() == 1, "all lines of one run have its number");
+            Check(report.Contains("\"by\":\"windows\"") && report.Contains("\"demo\":true") && !File.Exists(AppFolder.Of("events.jsonl")), "a report from the made-up disks has the journal of the usual start, its own lines are marked");
+            Check(Place.LookAsync(true, demo: true).Result is { Length: < 18 } place && Regex.IsMatch((string)place.First(one => one.Item1 == "screens").Item2, @"^(\d+x\d+@\d+ ?)*$"), "the place is told");
+            Check(AppFolder.Mark.Length == 17, "a trial with its own data works beside the installed program");
+        }
+        finally
+        {
+            (AppFolder.Path, AppFolder.Usual) = was;
+            Directory.Delete(root, true);
+        }
     }
 
     private static void Files()

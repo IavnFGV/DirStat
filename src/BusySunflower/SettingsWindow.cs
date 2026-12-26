@@ -42,7 +42,7 @@ internal sealed class SettingsWindow : BusyGardenWindow
         var source = services.Source with
         {
             Daily = () => app.Settings.CheckUpdates, DailyChosen = on => { app.Settings.CheckUpdates = on; app.Settings.Save(); },
-            Close = () => { app.End(); return Task.CompletedTask; },
+            Close = () => { app.End("update"); return Task.CompletedTask; },
         };
         void Connect() => updates.Connect(source);
         Connect();

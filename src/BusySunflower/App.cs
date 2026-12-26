@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using BusyGarden.Motion.Data;
 using BusyGarden.Wpf;
 using DiskSpaceMonitor;
+using Microsoft.Win32;
 
 namespace BusySunflower;
 
@@ -27,7 +28,8 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private SettingsWindow? settings;
     private AgentState? agentWas;
     private (string, PlantPose, bool)? near;
-    private bool closing, pretended;
+    private string? found;
+    private bool closing, pretended, told;
 
     internal AppSettings Settings { get; private set; } = new();
     internal MonitorConfig Config { get; private set; } = new();
@@ -67,6 +69,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             if (File.Exists(Path.Combine(services.App.InstallRoot!, "unins000.exe"))) StartupRegistration.TakeOver(); // Only an installed one, not a trial from a folder.
         }
         Settings = AppSettings.Load();
+        Settings.Saved = TellState;
         if (!AppSettings.Exist) Settings.Save(); // Also when a broken file was put aside.
         Prepare();
         Animations.User = Settings.Animation;
@@ -88,7 +91,9 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (demo) Pretend();
         else
         {
+            var kept = File.Exists(ConfigFile);
             Config = MonitorConfig.Load(ConfigFile, out problem);
+            found = problem != null ? "broken" : kept ? "read" : "new";
             Watch();
             poll.Tick += (_, _) => Poll();
             poll.Start();
@@ -96,7 +101,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         }
         watch.Tick += (_, _) => Look();
 
-        old = demo ? null : new OldCopy();
+        old = demo || AppFolder.Mark != "" ? null : new OldCopy(); // A trial with its own data is not in the way of the earlier program.
         if (services.Install.TakeResult(updated) is var (version, failed))
             Say(failed == null ? Speech.Text("hint.updated") : Speech.Text("hint.update-failed"), failed ?? Speech.Text("hint.updated-more", version.Product, version.Build));
         else if (old?.Runs == true) Say(Speech.Text("hint.old"), Speech.Text("hint.old-more"));
@@ -104,7 +109,42 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         else if (first) Say(Speech.Text("hint.first"), Speech.Text("hint.first-more"));
         if (demo) ShowMap();
         services.Start();
+        services.Run.Ready();
+        found ??= "made up";
+        told = true;
+        TellState();
+        TellPlace();
+        SystemEvents.PowerModeChanged += Slept;
+        SystemEvents.SessionSwitch += Locked;
+        SystemEvents.DisplaySettingsChanged += Rearranged;
+        SessionEnding += (_, _) => services.Run.Exit("windows");
     }
+
+    // ---------------------------------------------------------------- the journal
+    /// <summary>What is chosen, by name: the file of settings itself may hold paths. See "Повторить сбой по отчёту" in docs/how-it-works.md.</summary>
+    private void TellState()
+    {
+        if (!told) return; // Not all is read yet.
+        services.Run.State(("settings", Settings.Found), ("config", found!), ("theme", Settings.Theme), ("pair", Settings.Pair ?? "own"), ("language", Settings.Language), ("animation", Settings.Animation),
+            ("check_updates", Settings.CheckUpdates), ("hints", Settings.Hints), ("map_maximized", Settings.MapMaximized), ("disk", Settings.Disk switch { null => "none", "WSL" => "wsl", _ => "windows" }),
+            ("with_windows", WithWindows), ("wsl", Config.WslEnabled), ("wsl_system", Config.WslDistribution == "auto" ? "auto" : "own"), ("wsl_seconds", Config.WslAgentIntervalSeconds),
+            ("watched_disks", Config.Drives.Count), ("disks", Disks.Count), ("limits", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Config.WarningFreeGiB}/{Config.CriticalFreeGiB}/{Config.EmergencyFreeGiB}")));
+    }
+
+    private async void TellPlace()
+    {
+        var dark = Theme.Dark;
+        services.Run.Add("place", null, await Task.Run(() => Place.LookAsync(dark, demo)));
+    }
+
+    private void Slept(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.StatusChange) services.Run.Add("system", null, ("what", e.Mode == PowerModes.Suspend ? "sleeps" : "woke"));
+    }
+
+    private void Locked(object sender, SessionSwitchEventArgs e) => services.Run.Add("system", null, ("what", e.Reason.ToString()));
+    private void Rearranged(object? sender, EventArgs e) => services.Run.Add("system", null, ("what", "screens"), ("screens", Place.Screens()));
+
 
     private void Prepare()
     {
@@ -123,7 +163,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private void Watch()
     {
         agent?.Dispose();
-        agent = Config.WslEnabled ? new(Config.WslDistribution, Path.Combine(AppContext.BaseDirectory, "wsl", "agent.py"), AppFolder.Path, Config.WslAgentIntervalSeconds, logger) : null;
+        agent = Config.WslEnabled ? new(Config.WslDistribution, Path.Combine(AppContext.BaseDirectory, "wsl", "agent.py"), AppFolder.Path, Config.WslAgentIntervalSeconds, logger, new TimedWsl(services.Run, new WslCommands())) : null;
         monitor = new(Config, new HistoryStore(AppFolder.Of("history.csv"), Config.HistoryRetentionDays, logger), agent, logger);
         wslDisk = agent == null ? null : new WslMapSource(agent, logger);
         var disks = Disks.OfType<WindowsMapSource>().Cast<MapSource>().ToList(); // One of them may be being read.
@@ -143,7 +183,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (agent != null && agent.State != agentWas && agent.State != AgentState.Starting)
         {
             agentWas = agent.State;
-            services.Log("wsl_agent", agent.State == AgentState.Unavailable ? "Unavailable" : null, ("state", agent.State.ToString()));
+            services.Log("wsl_agent", agent.State == AgentState.Unavailable ? "Unavailable" : null, ("state", agent.State.ToString()), ("exit_code", agent.LastExit?.ToString() ?? "none"));
         }
         if (State.Alerts.Count > 0 && Settings.Hints) Say(State.Alerts[0].ToString(), string.Join("\n", State.Alerts.Skip(1).Select(alert => alert.ToString()).Append(Speech.Text("hint.look"))));
         Show();
@@ -173,6 +213,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (withRights) admin.Add(disk);
         if (disk.Running || reading.ContainsKey(disk)) return;
         reading[disk] = (Stopwatch.GetTimestamp(), admin.Contains(disk));
+        services.Log("disk_read_start", null, ("admin", admin.Contains(disk)), ("wsl", disk is WslMapSource));
         try { disk.StartScan(admin.Contains(disk)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -193,7 +234,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         {
             var (since, rights) = reading[disk];
             reading.Remove(disk);
-            services.Log("disk_read", disk.LastError == null ? null : "NotRead", ("seconds", Math.Round(Stopwatch.GetElapsedTime(since).TotalSeconds, 1)), ("admin", rights), ("wsl", disk is WslMapSource));
+            services.Log("disk_read", disk.LastError == null ? null : "NotRead", ("ms", (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds), ("admin", rights), ("wsl", disk is WslMapSource), ("reason", disk.LastError?.Key ?? "none"), ("refused", disk.ElevationRefused));
             Ended?.Invoke(disk);
         }
         if (reading.Count == 0) watch.Stop();
@@ -222,6 +263,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     {
         var saved = demo || Still || Config.Save(ConfigFile);
         if (wsl && !demo && !Still) Watch();
+        TellState();
         if (demo || Still) Show();
         else Poll();
         return saved;
@@ -269,6 +311,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         {
             if (demo || Still) pretended = value;
             else StartupRegistration.SetEnabled(value);
+            TellState();
         }
     }
 
@@ -278,7 +321,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     /// <returns>False when the disk did not take them.</returns>
     internal bool Reset()
     {
-        Settings = new();
+        Settings = new() { Saved = TellState };
         var watched = Config.WslEnabled;
         Config.ResetChoices();
         var saved = Settings.Save() & KeepConfig(wsl: watched != Config.WslEnabled);
@@ -291,8 +334,10 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     }
 
     /// <summary>The cross only hides the windows, so here everything is closed for good.</summary>
-    internal void End()
+    /// <param name="why">For the journal.</param>
+    internal void End(string why = "person")
     {
+        services.Run.Exit(why);
         closing = true;
         map?.CloseForGood();
         settings?.CloseForGood();
@@ -304,6 +349,9 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     protected override void OnExit(ExitEventArgs e)
     {
         closing = true;
+        SystemEvents.PowerModeChanged -= Slept; // They are static and would keep the program.
+        SystemEvents.SessionSwitch -= Locked;
+        SystemEvents.DisplaySettingsChanged -= Rearranged;
         poll.Stop();
         watch.Stop();
         settings?.Stop();
@@ -342,7 +390,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
             new(Speech.Text("menu.check"), PollNow) { Icon = "look" },
             new(Speech.Text("menu.update"), () => ShowSettings(null, SettingsWindow.Update)) { Icon = "update", Dot = fresh },
             new(Speech.Text("menu.settings"), () => ShowSettings(null)) { Icon = "settings" },
-            new(Speech.Text("menu.exit"), End) { Icon = "power", Separated = true },
+            new(Speech.Text("menu.exit"), () => End()) { Icon = "power", Separated = true },
         ];
     }
 

@@ -26,6 +26,12 @@ public sealed class AppSettings
     /// <summary>Tell near the clock when space is running out.</summary>
     public bool Hints { get; set; } = true;
 
+    /// <summary>For the journal: how the file was found, "read", "new" or "broken".</summary>
+    internal string Found { get; private set; } = "new";
+
+    /// <summary>Something has been chosen.</summary>
+    internal Action? Saved { get; set; }
+
     /// <summary>False before the very first start.</summary>
     internal static bool Exist => File.Exists(AppFolder.Of("settings.json"));
 
@@ -36,11 +42,16 @@ public sealed class AppSettings
         try
         {
             if (!Exist) return new();
-            try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? throw new JsonException(); }
+            try
+            {
+                var read = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file)) ?? throw new JsonException();
+                read.Found = "read";
+                return read;
+            }
             catch (JsonException) { File.Move(file, AppFolder.Of("settings.broken.json"), overwrite: true); }
+            return new() { Found = "broken" };
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return new();
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new() { Found = "broken" }; }
     }
 
     /// <returns>False when the disk did not take it: the choice lasts until the program ends.</returns>
@@ -48,6 +59,7 @@ public sealed class AppSettings
     {
         try
         {
+            Saved?.Invoke();
             Directory.CreateDirectory(AppFolder.Path);
             var file = AppFolder.Of("settings.json");
             File.WriteAllText(file + ".new", JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
