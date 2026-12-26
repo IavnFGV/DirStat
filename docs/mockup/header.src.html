@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подсолнух: один ряд над картой</title>
+<meta name="claude:search" content="Живой макет окна программы, которая показывает, чем занят диск. Диски, проверка и настройки стоят в заголовке окна, карта получает место под ними. Можно менять ширину окна, открывать папки и сравнить с прежним видом.">
+<style>
+@font-face{font-family:Onest;src:url(/*FONT*/);font-weight:100 900}
+:root{color-scheme:light;--bg:#FBFAF8;--raised:#fff;--ink:#171513;--muted:#635D57;--line:#17151322;--accent:#8A5200;--on:#fff;--tint:#F3EADC;--shadow:#17151333;--desk:#E9DFCB;--seed:#C9BBAA;--flower:#D98200}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1D1C1B;--raised:#4A4541;--ink:#F6F3EF;--muted:#B3ABA3;--line:#FFFFFF24;--accent:#FFC94A;--on:#2A1800;--tint:#3A301C;--shadow:#000a;--desk:#121110;--seed:#5B544D;--flower:#FFC94A}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1D1C1B;--raised:#4A4541;--ink:#F6F3EF;--muted:#B3ABA3;--line:#FFFFFF24;--accent:#FFC94A;--on:#2A1800;--tint:#3A301C;--shadow:#000a;--desk:#121110;--seed:#5B544D;--flower:#FFC94A}}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--desk);color:var(--ink);font:15px/20px Onest,'Segoe UI',sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:22px 16px 60px}h1{font-size:32px;line-height:36px;margin:0 0 14px}h2{font-size:20px;line-height:26px;margin:34px 0 8px}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;cursor:pointer;white-space:nowrap}button:hover{background:var(--line)}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:12px}.tools .set{display:flex;flex-wrap:wrap;background:var(--line);border-radius:9px;padding:3px}.tools .set button{min-height:44px;padding:0 13px}.tools [aria-pressed=true]{background:var(--raised);font-weight:600}.tools label{display:flex;gap:10px;align-items:center}input[type=range]{width:200px;height:44px;accent-color:var(--accent)}
+#gain{margin:0 0 14px;font-size:17px;line-height:24px}#gain b{font-size:22px}
+#fit{position:relative;overflow-x:auto;overflow-y:hidden}
+.win{position:absolute;left:0;top:0;transform-origin:0 0;height:760px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 10px 34px var(--shadow);container-type:inline-size}
+.top{flex:none;display:flex;align-items:center;height:54px;padding-left:14px;gap:10px}.sign{flex:none;width:32px;height:32px;color:var(--flower)}.gap{flex:1 0 44px;align-self:stretch}
+.disks{display:flex;background:var(--line);border-radius:9px;padding:3px;flex:0 1 auto}.disk{display:grid;gap:0;text-align:left;padding:3px 11px 4px;border-radius:7px;line-height:17px;min-width:148px;height:42px;align-content:center}.disk b{font-weight:600}.disk small{font-size:13px;color:var(--muted);line-height:16px;overflow:hidden;text-overflow:ellipsis}.disk[aria-pressed=true]{background:var(--raised)}
+.disk i{display:none;gap:4px}.disk u{height:7px;width:3px;border-radius:2px;background:var(--seed)}.disk u.on{background:var(--accent)}
+.split{display:flex;background:var(--accent);color:var(--on);border-radius:9px;height:40px;flex:none;position:relative}.split>button{padding:0 14px;height:40px}.split>button+button{padding:0;width:34px;border-left:1px solid color-mix(in srgb,var(--on) 30%,transparent);border-radius:0 9px 9px 0}.split svg,.ic svg{display:block;margin:auto}.ic{width:40px;height:40px;flex:none}
+.drop{position:absolute;right:0;top:46px;z-index:4;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 8px 26px var(--shadow)}.drop button{display:block;width:100%;text-align:left;height:40px;padding:0 14px}.drop[hidden]{display:none}
+.cap{display:flex;align-self:stretch;flex:none}.cap span{width:46px;display:grid;place-items:center;font-size:12px}
+.note{flex:none;display:flex;align-items:center;gap:12px;background:var(--tint);border-radius:9px;margin:0 12px 6px;padding:0 6px 0 14px;height:42px}.note span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.note button{height:34px;padding:0 12px;font-weight:600}
+.map{flex:1;position:relative;margin:0 12px;overflow:hidden}.map svg{position:absolute;inset:0;width:100%;height:100%}.map rect{cursor:pointer}.map text{pointer-events:none;font-size:13px}
+.under{flex:none;display:flex;align-items:center;gap:8px 16px;padding:8px 12px 4px;height:48px}.tabs{display:flex;background:var(--line);border-radius:9px;padding:3px;flex:none}.tabs button{height:30px;padding:0 11px}.tabs [aria-pressed=true]{background:var(--raised);font-weight:600}
+.path{display:flex;align-items:center;flex:0 0 auto;max-width:62%}.path button{height:34px;padding:0 8px;overflow:hidden;text-overflow:ellipsis}.path button:first-child{padding:0 10px;color:var(--accent)}.path b{padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.path s{text-decoration:none;color:var(--muted)}
+.key{display:flex;gap:4px 14px;font-size:13px;overflow:hidden;flex-wrap:wrap;height:20px;color:var(--muted)}.key span{display:flex;gap:6px;align-items:center;white-space:nowrap}.key i{width:11px;height:11px;border-radius:3px}
+.list{flex:none;height:112px;overflow:hidden;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-content:start;gap:2px 8px;padding:0 8px}.list button{display:grid;grid-template-columns:1fr auto;gap:4px 8px;text-align:left;padding:5px 6px;height:36px}.list b{font-weight:400;overflow:hidden;text-overflow:ellipsis}.list em{font-style:normal;color:var(--muted);font-size:13px}.list i{grid-column:1/3;height:4px;border-radius:2px}
+.foot{flex:none;border-top:1px solid var(--line);height:54px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:16px}.foot small{display:block;font:13px/16px Consolas,monospace;color:var(--muted)}
+.title{display:none;height:32px;align-items:center;padding-left:12px;gap:8px;font-size:13px;flex:none}.title .cap{margin-left:auto}
+.old .title{display:flex}.old .top{height:auto;flex-wrap:wrap;padding:6px 12px 8px}.old .top .cap,.old .split,.old .path{display:none}.acts{display:none}.old .acts{display:flex;gap:4px;margin-left:auto}.old .acts button{height:44px;padding:0 13px}.old .acts .main{background:var(--accent);color:var(--on);padding:0 20px}.old .acts :disabled{opacity:.45}.old .disk{height:52px;min-width:172px;padding:6px 12px}.old .disks{flex-wrap:wrap}.old .gap{display:none}.old.two .acts{flex-basis:100%;justify-content:flex-end}.old .note{order:3;margin:4px 12px}.old .list{order:4;height:112px}.old .under{order:2}.old .foot{order:5}.old .note:not([style*=none])+.map+.under+.list{height:60px}.old .map{order:1}.old .top>.ic{display:none}
+.run .disk.r i{display:flex}.run .disk.r small{display:none}.win:not(.old).run .disk.r em{font-style:normal;font-weight:400;font-size:13px;color:var(--muted);margin-left:6px}.disk em{display:none}.run .disk.r em{display:inline}
+@container(max-width:1130px){.win:not(.old) .disk{min-width:112px}.win:not(.old) .l{display:none}}
+@container(max-width:900px){.win:not(.old) .disk{min-width:64px;padding:3px 9px}.win:not(.old) .disk small{display:none}.win:not(.old).run .disk.r em{display:none}.disk u:nth-child(n+7){display:none}.w{display:none}}
+ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px 28px}li b{display:block;margin-bottom:2px}li{max-width:60ch}.dim{color:var(--muted);font-size:13px;margin-top:22px}
+</style></head><body><main>
+<h1>Один ряд над картой вместо трёх</h1>
+<div class="tools"><div class="set" id="look"></div><div class="set" id="state"></div><label for="wide">Ширина окна <input type="range" id="wide" min="720" max="1500" step="10" value="1180"><span id="widet"></span></label></div>
+<p id="gain" aria-live="polite"></p>
+<div id="fit"><section class="win" id="win" aria-label="Окно программы">
+<div class="title"><svg width="16" height="16" viewBox="-16 -16 32 32" class="sg"></svg>Подсолнух<div class="cap"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="top"><svg class="sign sg" viewBox="-16 -16 32 32"></svg><div class="disks" id="disks"></div><div class="gap" title="За свободное место окно перетаскивают"></div>
+<div class="split"><button id="check">Проверить<span class="w"> диск</span></button><button id="more" aria-label="Ещё проверки" aria-expanded="false"><svg width="12" height="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l4 4 4-4"/></svg></button><div class="drop" id="drop" hidden><button>Проверить все диски</button><button>Проверить с правами администратора</button></div></div>
+<button class="ic" aria-label="Настройки"><svg width="22" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1 5h5M12 5h9M1 13h9M16 13h5"/><circle cx="9" cy="5" r="2.6"/><circle cx="13" cy="13" r="2.6"/></svg></button>
+<div class="acts"><button id="oldup">Назад</button><button>Проверить все</button><button class="main">Проверить диск</button><button aria-label="Настройки"><svg width="22" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1 5h5M12 5h9M1 13h9M16 13h5"/><circle cx="9" cy="5" r="2.6"/><circle cx="13" cy="13" r="2.6"/></svg></button></div>
+<div class="cap"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="note" id="note"><span id="notet"></span><button>С правами администратора</button></div>
+<div class="map" id="map"></div>
+<div class="under"><div class="tabs"><button aria-pressed="true">По папкам</button><button aria-pressed="false">По типам</button></div><nav class="path" id="path" aria-label="Где вы"></nav><div class="key" id="key"></div></div>
+<div class="list" id="list"></div>
+<div class="foot"><div><b id="name"></b><small id="full"></small></div><span id="size"></span></div>
+</section></div>
+<h2>Что изменилось</h2>
+<ul><li><b>Диски и проверка в заголовке</b>За пустое место между ними окно перетаскивают. Оно есть и в самом узком окне.</li>
+<li><b>«Проверить все» под стрелкой</b>Там же проверка с правами администратора.</li>
+<li><b>«Назад» только внутри папки</b>Рядом путь, каждая его часть нажимается. Он стоит в ряду под картой, поэтому карта не меняет размер, когда папка открывается.</li>
+<li><b>Узкое окно</b>Сначала короче становится время проверки, потом остаются имя диска и чёрточки.</li>
+<li><b>Сообщение под шапкой</b>Оно появляется в начале проверки, а не в конце, и карта под ним не сдвигается.</li>
+<li><b>Цвета под картой</b>В папке перечислены только те виды файлов, которые в ней есть.</li></ul>
+<p class="dim">Файлы и размеры выдуманы. Щёлкайте по квадратам, строкам и пути.</p>
+</main><script>const DISKS=/*DEMO*/;</script>
+<script>{
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+const KIND={'.mp4':0,'.exe':1,'.dll':1,'.sys':1,'.cab':1,'.raw':4,'.zip':6,'?':7},NAMES=['Видео и звук','Программы','Модели и данные','Игры','Снимки','Код и текст','Прочее','Не учтено'];
+const EXT={'.gguf':2,'.safetensors':2,'.bin':2,'.vhdx':2,'.iso':2,'.pak':3,'.jpg':4,'.cs':5,'.js':5,'.txt':5,'.so':1,'.mkv':0,'.wav':0,'.onnx':2,'.pack':2,'.json':5,'.py':5,'.log':5,'.psd':4,'.ucas':3,'.vpk':3};
+const COL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#1f9a34','#a8a29b','#cfcac3'];
+const mix=(a,b,p)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-p)+parseInt(b.slice(i,i+2),16)*p).toString(16).padStart(2,'0')).join('');
+const gb=v=>(v>=10?Math.round(v):v.toFixed(1).replace('.',',').replace(',0',''))+' ГБ';
+const file=(n,e,s)=>({n:e==='?'?'не учтено':n+e,s,k:KIND[e]??EXT[e]??6});
+const make=x=>{if(x.length===3&&typeof x[2]==='number')return file(x[0],x[1],x[2]);const c=[];for(const y of x.slice(1)){if(Array.isArray(y))c.push(make(y));else{let s=y.size;for(let i=1;i<=y.many;i++,s*=y.less)c.push(file(y.name+i,y.type,s));}}c.sort((a,b)=>b.s-a.s);const o={n:x[0],c,s:c.reduce((a,b)=>a+b.s,0)};c.forEach(k=>k.up=o);return o;};
+const roots=DISKS.map(make);roots.splice(2,0,make(["E:\\",["Архив",{many:5,name:"запись-",type:".mkv",size:18,less:.7}],["Копии",{many:4,name:"копия-",type:".zip",size:12,less:.75}]]));
+const disks=[['C:','проверен сегодня<span class="l"> в 16:31</span>',62],['D:','проверен вчера',35],['E:','проверен 22 дек.',0],['WSL','проверен сегодня<span class="l"> в 16:32</span>',12]];
+let at=0,node=roots[0],old=false,state='whole',W=1180;
+const sums=n=>{const r=Array(8).fill(0),go=x=>x.c?x.c.forEach(go):r[x.k]+=x.s;go(n);return r;};
+const squarify=(items,x,y,w,h)=>{const res=[],all=items.reduce((a,b)=>a+b.s,0),q=w*h/all;let i=0;while(i<items.length&&w>0&&h>0){const side=Math.min(w,h);let row=0,best=1e9,j=i,big=0,small=1e9;while(j<items.length){const a=items[j].s*q,s=row+a,B=Math.max(big,a),S=Math.min(small,a),worst=Math.max(side*side*B/(s*s),s*s/(side*side*S));if(j>i&&worst>best)break;best=worst;row=s;big=B;small=S;j++;}const t=row/side,down=w>=h;let p=down?y:x;for(let k=i;k<j;k++){const l=items[k].s*q/t;res.push(down?[items[k],x,p,t,l]:[items[k],p,y,l,t]);p+=l;}if(down){x+=t;w-=t;}else{y+=t;h-=t;}i=j;}return res;};
+const el=(p,t,a,s)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(s!==undefined)e.textContent=s;p.append(e);return e;};
+const ink=()=>getComputedStyle($('win')).color;
+const on=c=>{const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return r*.3+g*.59+b*.11<118?'#ffffff':'#171513';};
+const cut=(s,w)=>s.length*7.6>w?s.slice(0,Math.max(1,Math.floor(w/7.6)-1))+'…':s;
+const open=n=>{if(!n.c)return;node=n;if(state==='read')state='whole';draw();};
+function put(g,n,x,y,w,h,turn){if(!n.c){const base=COL[n.k],c=turn%3===1?mix(base,'#ffffff',.3):turn%3===2?mix(base,'#000000',.18):base;const r=el(g,'rect',{x:x+1,y:y+1,width:Math.max(0,w-2),height:Math.max(0,h-2),rx:3,fill:c});r.onmouseenter=()=>foot(n);r.onclick=()=>{let t=n.up;while(t&&t.up&&t.up!==node)t=t.up;if(t&&t!==node)open(t);};if(w>70&&h>42){el(g,'text',{x:x+8,y:y+19,fill:on(c)},cut(n.n,w-14));el(g,'text',{x:x+8,y:y+36,fill:on(c)},gb(n.s));}return;}
+ const t=w>74&&h>54?20:2;if(t>2)el(g,'text',{x:x+4,y:y+15,fill:ink(),'font-weight':600},cut(n.n+'  '+gb(n.s),w-8));squarify(n.c,x+1,y+t,w-2,h-t-1).forEach((b,i)=>put(g,b[0],b[1],b[2],b[3],b[4],i));}
+function field(g,w,h){const s=30,nx=Math.floor(w/s),ny=Math.floor(h/s),dx=w/nx,dy=h/ny,css=getComputedStyle($('win')),seed=css.getPropertyValue('--seed'),mid=Math.floor(nx*.62);const k=[1,1,0,1,4,1,6,0,1,1,0,4];
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const x=(i+.5)*dx,y=(j+.5)*dy;if(i>=mid){el(g,'path',{d:`M${x} ${y-5}v10`,stroke:i===mid?css.getPropertyValue('--flower'):seed,'stroke-width':3,'stroke-linecap':'round'});continue;}let d='';for(let p=0;p<11;p++){const a=p*Math.PI*2/11;d+=`M${(x+Math.cos(a)*6.5).toFixed(1)} ${(y+Math.sin(a)*6.5).toFixed(1)}L${(x+Math.cos(a)*11).toFixed(1)} ${(y+Math.sin(a)*11).toFixed(1)}`;}const c=COL[k[(i*7+j*5+((i*j)%5))%k.length]];el(g,'path',{d,stroke:(i+j)%3===1?mix(c,'#ffffff',.3):c,'stroke-width':2.8,'stroke-linecap':'round'});}
+ const sx=(mid+.5)*dx;let d='';for(let p=0;p<14;p++){const a=p*Math.PI/7;d+=`M${sx+Math.cos(a)*7} ${20+Math.sin(a)*7}L${sx+Math.cos(a)*16} ${20+Math.sin(a)*16}`;}el(g,'circle',{cx:sx,cy:20,r:20,fill:css.getPropertyValue('--bg')});el(g,'path',{d,stroke:css.getPropertyValue('--flower'),'stroke-width':2.4,'stroke-linecap':'round'});}
+const where=n=>{const p=[];for(let x=n;x;x=x.up)p.unshift(x.n.replace(/[\\/]$/,''));return p.join(roots[at].n.includes('/')?'/':'\\')+(n.up||roots[at].n.includes('/')?'':'\\')||'/';};
+const foot=n=>{$('name').textContent=n.up?n.n:disks[at][0];$('full').textContent=where(n);$('size').textContent=state==='read'?'62 %, прочитано '+gb(n.s*.62)+' из '+gb(n.s):gb(n.s);};
+function draw(){const w=$('win');w.className='win'+(old?' old':'')+(state==='read'?' run':'')+(W<1230?' two':'');w.style.width=W+'px';$('widet').textContent=W;
+ $('disks').innerHTML=disks.map((d,i)=>`<button class="disk${d[2]?' r':''}" aria-pressed="${i===at}" title="${d[0]}"><b>${d[0]}<em>${d[2]} %</em></b><small>${d[1]}</small><i>${Array.from({length:12},(_,k)=>`<u class="${k<d[2]/100*12?'on':''}"></u>`).join('')}</i></button>`).join('');
+ [...$('disks').children].forEach((b,i)=>b.onclick=()=>{at=i;node=roots[i];if(state==='folder')state='whole';draw();});
+ const msg=state==='note'||state==='read';$('note').style.display=(old?state==='note':msg)?'':'none';$('notet').textContent=state==='read'?'Читаю без прав администратора: часть папок может быть не видна':'Часть папок закрыта для обычного пользователя, не учтено 5,4 ГБ';
+ $('oldup').disabled=!node.up;const chain=[];for(let x=node;x;x=x.up)chain.unshift(x);const p=$('path');p.innerHTML='';if(node.up){const b=document.createElement('button');b.textContent='← Назад';b.onclick=()=>open(node.up);p.append(b);chain.forEach((x,i)=>{const last=i===chain.length-1,e=document.createElement(last?'b':'button');e.textContent=i?x.n:disks[at][0];if(!last)e.onclick=()=>open(x);p.append(e);if(!last){const s=document.createElement('s');s.textContent='›';p.append(s);}});}
+ const s=sums(node);$('key').innerHTML=NAMES.map((n,i)=>(old||!node.up||s[i])?`<span><i style="background:${COL[i]}"></i>${n}</span>`:'').join('');
+ $('list').innerHTML='';node.c.slice(0,18).forEach(c=>{const b=document.createElement('button'),t=sums(c),k=t.indexOf(Math.max(...t));b.innerHTML='<b></b><em></em><i></i>';b.children[0].textContent=c.n;b.children[1].textContent=gb(c.s);b.children[2].style.cssText=`background:${COL[k]};width:${c.s/node.c[0].s*100}%`;b.onclick=()=>open(c);b.onmouseenter=()=>foot(c);$('list').append(b);});
+ foot(node);
+ for(const [id,v] of [['look',old?'old':'new'],['state',node.up?'folder':state]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));
+ const m=$('map'),h=m.clientHeight,ww=m.clientWidth;m.innerHTML='';const g=el(m,'svg',{viewBox:`0 0 ${ww} ${h}`});if(state==='read')field(g,ww,h);else squarify(node.c,0,0,ww,h).forEach((b,i)=>put(g,b[0],b[1],b[2],b[3],b[4],i));
+ w.classList.toggle('old');const other=(()=>{const n=$('note').style.display;$('note').style.display=(!old?state==='note':msg)?'':'none';const r=m.clientHeight;$('note').style.display=n;return r;})();w.classList.toggle('old');
+ const [now,then]=old?[other,h]:[h,other];$('gain').innerHTML=old?`Сейчас высота карты <b>${then}</b>, станет ${now}`:`Высота карты <b>${now}</b> вместо ${then}: ${now>=then?`больше на ${Math.round((now/then-1)*100)} %`:'чуть меньше: сообщение теперь видно уже во время проверки'}`;
+ scale();}
+const scale=()=>{const f=$('fit'),z=Math.max(.5,Math.min(1,f.clientWidth/W));$('win').style.transform=`scale(${z})`;f.style.height=760*z+24+'px';};
+const set=(id,all,f)=>{$(id).innerHTML=all.map(([v,t])=>`<button value="${v}">${t}</button>`).join('');[...$(id).children].forEach(b=>b.onclick=()=>f(b.value));};
+set('look',[['new','Как будет'],['old','Как сейчас']],v=>{old=v==='old';draw();});
+set('state',[['whole','Весь диск'],['folder','Открыта папка'],['read','Идёт проверка'],['note','Часть закрыта']],v=>{state=v;if(v==='folder'){at=0;node=roots[0].c.find(x=>x.c);node=node.c.find(x=>x.c)||node;}else node=roots[at];draw();});
+$('wide').oninput=e=>{W=+e.target.value;draw();};
+const drop=v=>{$('drop').hidden=!v;$('more').setAttribute('aria-expanded',v);};$('more').onclick=e=>{e.stopPropagation();drop($('drop').hidden);};document.addEventListener('click',()=>drop(false));document.addEventListener('keydown',e=>e.key==='Escape'&&drop(false));$('check').onclick=()=>{node=roots[at];state='read';draw();};
+document.querySelectorAll('.sg').forEach(s=>{for(let i=0;i<14;i++)el(s,'path',{d:'M0-8V-14',stroke:'currentColor','stroke-width':2.2,'stroke-linecap':'round',transform:`rotate(${i*360/14})`});for(let i=0;i<14;i++){const a=i*2.4,r=1.5*Math.sqrt(i);el(s,'circle',{cx:Math.cos(a)*r,cy:Math.sin(a)*r,r:.9,fill:'currentColor'});}});
+const ro=new ResizeObserver(scale);ro.observe($('fit'));new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+document.fonts.ready.then(draw);draw();
+}</script></body></html>
