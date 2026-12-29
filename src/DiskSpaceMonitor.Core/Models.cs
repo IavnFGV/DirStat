@@ -130,6 +130,8 @@ public sealed class WslSnapshot
     public int SchemaVersion { get; set; }
     public DateTimeOffset Timestamp { get; set; }
     public string Hostname { get; set; } = "";
+    /// <summary>The version of Python the agent works with.</summary>
+    public string? Python { get; set; }
     public double TotalGiB { get; set; }
     public double UsedGiB { get; set; }
     public double AvailableGiB { get; set; }

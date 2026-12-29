@@ -25,12 +25,16 @@ public enum AgentState
 public sealed class WslAgentManager : IDisposable
 {
     private static readonly TimeSpan ResolveInterval = TimeSpan.FromMinutes(10);
+    // On a busy computer wsl.exe may think for longer than it is waited for. Once is nothing, three times in a row is a trouble to tell about.
+    private const int MostUnanswered = 3;
     private readonly string configuredDistribution, script, output, request, treeRequest;
     private readonly AppLogger logger;
     private readonly IWslCommands wsl;
     private readonly Func<TimeSpan> clock;
     private readonly AgentLaunchPolicy policy = new();
     private readonly int interval;
+    private int unanswered;
+    private string doing = "list";
     private Process? process;
     private Task? startTask;
     private TimeSpan? resolvedAt, requestedAt;
@@ -43,7 +47,9 @@ public sealed class WslAgentManager : IDisposable
 
     public AgentState State { get; private set; } = AgentState.Starting;
     public Phrase Status => lastReadError is null ? status : new("wsl.bad-answer");
-    /// <summary>How the last agent ended, or null.</summary>
+    /// <summary>Where the state has come from, for the journal: "list", "running", "path", "start" or "work".</summary>
+    public string Step { get; private set; } = "list";
+    /// <summary>How the last agent ended, or null when it has not: it works or could not be started.</summary>
     public int? LastExit { get; private set; }
     public string? Distribution { get; private set; }
     public string TreePath { get; }
@@ -98,6 +104,7 @@ public sealed class WslAgentManager : IDisposable
         if (process is { HasExited: true } finished)
         {
             var code = finished.ExitCode;
+            Step = "work";
             LastExit = code;
             finished.Dispose();
             process = null;
@@ -109,6 +116,7 @@ public sealed class WslAgentManager : IDisposable
         try
         {
             if (wake) policy.Reset();
+            doing = "list";
             if (Distribution is null || wake || clock() - resolvedAt >= ResolveInterval)
             {
                 Distribution = await wsl.ResolveAsync(configuredDistribution);
@@ -116,7 +124,9 @@ public sealed class WslAgentManager : IDisposable
             }
             if (!wake)
             {
+                doing = "running";
                 var running = (await wsl.RunningAsync()).Contains(Distribution, StringComparer.OrdinalIgnoreCase);
+                unanswered = 0;
                 var decision = policy.Decide(clock(), running);
                 if (decision == LaunchDecision.Sleeping)
                 {
@@ -128,25 +138,34 @@ public sealed class WslAgentManager : IDisposable
             if (disposed) return;
             Stop();
             Set(AgentState.Starting, new("wsl.starting"));
+            doing = "path";
             var paths = await Task.WhenAll(new[] { script, output, request }.Select(path => wsl.ToLinuxPathAsync(Distribution, path)));
             if (disposed) return;
             // stdin stays open for the agent's lifetime; when wsl.exe dies the pipe closes
             // and --exit-on-stdin-eof makes the Linux process exit instead of lingering.
+            doing = "start";
             process = wsl.Start(Distribution, new[]
             {
                 "python3", "-u", paths[0], "--output", paths[1], "--request", paths[2],
                 "--interval", interval.ToString(CultureInfo.InvariantCulture), "--exit-on-stdin-eof", "--exit-when-idle"
             });
             policy.Started(clock());
+            (Step, LastExit, unanswered) = ("work", null, 0);
             Set(AgentState.Running, new("wsl.works"));
             logger.Info($"WSL agent started; distribution={Distribution}; pid={process.Id}; interval={interval}s");
+        }
+        catch (TimeoutException) when (!wake && doing is "list" or "running" && ++unanswered < MostUnanswered)
+        {
+            policy.Unanswered(clock());
+            logger.Info($"wsl.exe did not answer in time ({doing}), {unanswered} in a row; asking again in {AgentLaunchPolicy.CheckInterval.TotalSeconds:F0}s");
         }
         catch (Exception ex)
         {
             Stop();
+            (Step, LastExit) = (doing, null);
             var pause = policy.StartFailed(clock());
             Set(AgentState.Unavailable, WslTrouble.Of(ex));
-            logger.Error($"WSL agent start failed; retry in {pause.TotalSeconds:F0}s", ex);
+            logger.Error($"WSL agent start failed at {doing}; retry in {pause.TotalSeconds:F0}s", ex);
         }
     }
 

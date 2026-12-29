@@ -28,6 +28,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private MapWindow? map;
     private SettingsWindow? settings;
     private AgentState? agentWas;
+    private string? python;
     private (string, PlantPose, bool)? near;
     private string? found;
     private MapSource? asking;
@@ -193,8 +194,10 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (agent != null && agent.State != agentWas && agent.State != AgentState.Starting)
         {
             agentWas = agent.State;
-            services.Log("wsl_agent", agent.State == AgentState.Unavailable ? "Unavailable" : null, ("state", agent.State.ToString()), ("exit_code", agent.LastExit?.ToString() ?? "none"));
+            var trouble = agent.State != AgentState.Unavailable ? null : agent.LastExit == null ? "AgentNotStarted" : "AgentEnded";
+            services.Log("wsl_agent", trouble, ("state", agent.State.ToString()), ("step", agent.Step), ("reason", agent.Status.Key), ("exit_code", agent.LastExit?.ToString() ?? "none"));
         }
+        if (State.Wsl?.Python is { } found && found != python && Version.TryParse(found, out _)) services.Run.Add("place", null, ("python", python = found)); // WSL is not woken to ask.
         if (State.Alerts.Count > 0 && Settings.Hints) Say(State.Alerts[0].ToString(), string.Join("\n", State.Alerts.Skip(1).Select(alert => alert.ToString()).Append(Speech.Text("hint.look"))));
         Show();
         Polled?.Invoke();

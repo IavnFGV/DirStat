@@ -57,6 +57,16 @@ internal static class Pictures
             await Shoot(map, "map");
             map.Open(map.Node!.Children[0]);
             await Shoot(map, "map-folder");
+            var film = map.Node!.Children[0];
+            while (film.Children.Count > 0) film = film.Children[0];
+            var menu = map.Offer(film, map.View);
+            await Settle();
+            Save((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), menu.RenderSize, Path.Combine(folder, $"map-menu-{Name()}.png"));
+            menu.IsOpen = false;
+            (var put, map.Put) = (map.Put, _ => { });
+            map.Copy(film);
+            await Shoot(map, "map-copied");
+            map.Put = put;
             map.Whole(disks[0]);
             map.ByTypes(true);
             await Shoot(map, "map-types");

@@ -63,6 +63,9 @@ public sealed class AgentLaunchPolicy
         return pause;
     }
 
+    /// <summary>Windows did not answer which distributions are running. That says nothing about the agent: ask again, without a longer pause.</summary>
+    public void Unanswered(TimeSpan now) => nextCheck = now + CheckInterval;
+
     public TimeSpan StartFailed(TimeSpan now)
     {
         var pause = NextFailurePause();
