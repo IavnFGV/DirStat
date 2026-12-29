@@ -210,7 +210,7 @@ internal static class CoreTests
     {
         public List<string> Running { get; } = new();
         public int Lists, Paths, Starts, ExitCode;
-        public bool Fails;
+        public bool Fails, Silent;
         public TaskCompletionSource? Gate;
         public string Command = "";
         public Process? Last;
@@ -220,6 +220,7 @@ internal static class CoreTests
         {
             Lists++;
             if (Gate is not null) await Gate.Task;
+            if (Silent) throw new TimeoutException("wsl.exe");
             return Running.ToList();
         }
         public Task<string> ToLinuxPathAsync(string distribution, string windowsPath) { Paths++; return Task.FromResult("/mnt/x"); }
@@ -272,12 +273,32 @@ internal static class CoreTests
         await agent.RestartAsync();
         Check(wsl.Starts == 4 && wsl.Last.Id != previous, "restart replaces the agent");
 
+        // The computer is busy and wsl.exe answers too late.
+        now += TimeSpan.FromMinutes(6);
+        wsl.ExitCode = AgentLaunchPolicy.IdleExitCode;
+        await agent.RestartAsync();
+        wsl.Finish();
+        wsl.Silent = true;
+        await agent.KeepRunningAsync();
+        now += TimeSpan.FromSeconds(31);
+        var asked = wsl.Lists;
+        await agent.KeepRunningAsync();
+        Check(agent.State == AgentState.Left && wsl.Lists == asked + 1, "a late answer once or twice is not a failure");
+        now += TimeSpan.FromSeconds(31);
+        await agent.KeepRunningAsync();
+        Check(agent is { State: AgentState.Unavailable, Status.Key: "wsl.silent", Step: "running", LastExit: null }, "three in a row are told about, with the place");
+        wsl.Silent = false;
+        now += TimeSpan.FromMinutes(6);
+        await agent.KeepRunningAsync();
+        Check(agent.State == AgentState.Sleeping, "it answers again");
+        wsl.Starts = 4; // The counts below go on as before.
+
         wsl.ExitCode = 1;
         await agent.RestartAsync();
         wsl.Running.Add("Ubuntu");
         wsl.Finish();
         await agent.KeepRunningAsync();
-        Check(agent.State == AgentState.Unavailable && wsl.Starts == 5, "crashed agent waits before a retry");
+        Check(agent is { State: AgentState.Unavailable, LastExit: 1, Step: "work" } && wsl.Starts == 5, "crashed agent waits before a retry");
         now += TimeSpan.FromSeconds(31);
         // A click while a background check hangs must still start the agent.
         wsl.Gate = new TaskCompletionSource();

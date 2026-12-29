@@ -34,12 +34,17 @@ internal static class Program
         // One program near the clock for one folder of data. A second start shows the window of the first.
         var copy = (demo ? ".Demo" : "") + AppFolder.Mark;
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BusySunflower.Show" + copy, out var first);
-        if (!first) return Ask(services, show, copy);
+        var by = arguments.Contains("--updated") ? "update" : arguments.Contains(StartupRegistration.Argument) ? "windows" : "person";
+        if (!first)
+        {
+            services.Run.Start("second", by);
+            return Ask(services, show, copy);
+        }
         using var answer = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\BusySunflower.Shown" + copy);
         // The installer asks for this before it replaces the files.
         using var leave = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\BusySunflower.Exit.{Environment.ProcessId}");
         var updated = arguments.Contains("--updated");
-        services.Run.Start(demo ? "demo" : updated ? "updated" : "usual", updated ? "update" : arguments.Contains(StartupRegistration.Argument) ? "windows" : "person");
+        services.Run.Start(demo ? "demo" : updated ? "updated" : "usual", by);
         var app = new App(services, demo, updated);
         var shown = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(() => { app.ShowMap(); answer.Set(); }), null, Timeout.Infinite, false);
         var left = ThreadPool.RegisterWaitForSingleObject(leave, (_, _) => app.Dispatcher.BeginInvoke(() => app.End("installer")), null, Timeout.Infinite, true);
@@ -56,12 +61,22 @@ internal static class Program
     private static int Ask(Services services, EventWaitHandle show, string copy)
     {
         AllowSetForegroundWindow(-1); // The user has started this one, so Windows would open the window of the first behind the others.
-        if (!EventWaitHandle.TryOpenExisting(@"Local\BusySunflower.Shown" + copy, out var answer)) { show.Set(); return 0; } // An older build does not answer.
+        if (!EventWaitHandle.TryOpenExisting(@"Local\BusySunflower.Shown" + copy, out var answer)) // An older build does not answer.
+        {
+            show.Set();
+            services.Run.Exit("asked");
+            return 0;
+        }
         using (answer)
         {
             answer.Reset();
             show.Set();
-            if (answer.WaitOne(TimeSpan.FromSeconds(15))) return 0; // It may still be opening.
+            if (answer.WaitOne(TimeSpan.FromSeconds(15))) // It may still be opening.
+            {
+                services.Run.Ready();
+                services.Run.Exit("shown");
+                return 0;
+            }
         }
         services.Run.Hung();
         var ended = services.Rescue(hung: true);

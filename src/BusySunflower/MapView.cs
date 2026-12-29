@@ -25,7 +25,7 @@ internal sealed class MapView : FrameworkElement
     private MapLayout? map;
     private Field? field;
     private Scene scene;
-    private DiskTreeNode? node, hovered;
+    private DiskTreeNode? node, hovered, marked;
     private IReadOnlyList<string>? order;
     private IReadOnlyList<DiskTreeNode> finished = [];
     private IReadOnlyList<long> kinds = [];
@@ -51,6 +51,10 @@ internal sealed class MapView : FrameworkElement
     internal event Action<DiskTreeNode?>? Hovered;
     /// <summary>The user wants to look inside.</summary>
     internal event Action<DiskTreeNode>? Asked;
+    /// <summary>A click on what has nothing inside: the user has chosen it.</summary>
+    internal event Action<DiskTreeNode>? Picked;
+    /// <summary>The right button on a block: the user wants to do something with it.</summary>
+    internal event Action<DiskTreeNode>? Called;
     /// <summary>The user wants to go up.</summary>
     internal event Action? Left;
     /// <summary>The petals have closed up, or there was nothing to wait for: the map can be used.</summary>
@@ -95,6 +99,7 @@ internal sealed class MapView : FrameworkElement
             Step(true);
         }
         Calm();
+        Frame();
     }
 
     internal void Clear()
@@ -409,9 +414,29 @@ internal sealed class MapView : FrameworkElement
     {
         if (at == hovered) return;
         hovered = at;
+        Frame();
+    }
+
+    /// <summary>The chosen block keeps its frame while the mouse goes over the others.</summary>
+    internal void Mark(DiskTreeNode? at)
+    {
+        if (at == marked) return;
+        marked = at;
+        Frame();
+    }
+
+    private void Frame()
+    {
         using var canvas = frame.RenderOpen();
-        if (at == null || scene != Scene.Map || map?.BoxOf(at) is not { } box || box.W < 4 || box.H < 4) return;
-        canvas.DrawRoundedRectangle(null, colours.Pen(colours.Ink, 2), new(box.X + 1, box.Y + 1, box.W - 2, box.H - 2), 3, 3);
+        if (scene != Scene.Map) return;
+        if (marked != hovered) Around(marked, 3);
+        Around(hovered, hovered == marked ? 3 : 2);
+
+        void Around(DiskTreeNode? at, double width)
+        {
+            if (at == null || map?.BoxOf(at) is not { } box || box.W < 4 || box.H < 4) return;
+            canvas.DrawRoundedRectangle(null, colours.Pen(colours.Ink, width), new(box.X + width / 2, box.Y + width / 2, Math.Max(0, box.W - width), Math.Max(0, box.H - width)), 3, 3);
+        }
     }
 
     private DiskTreeNode? Under(Point at)
@@ -453,11 +478,14 @@ internal sealed class MapView : FrameworkElement
         // One step at a time: the folder that lies in the one shown now.
         while (at.Parent != null && at.Parent != node) at = at.Parent;
         if (at.Children.Count > 0) Asked?.Invoke(at);
+        else Picked?.Invoke(at);
     }
 
     protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseRightButtonUp(e);
-        if (scene == Scene.Map) Left?.Invoke();
+        if (scene != Scene.Map) return;
+        if (Under(e.GetPosition(this)) is { FullPath.Length: > 0 } at) Called?.Invoke(at);
+        else Left?.Invoke();
     }
 }

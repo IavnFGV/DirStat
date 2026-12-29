@@ -51,6 +51,7 @@
   "map.checking": "Checking…",
   "map.copied": "The path is copied",
   "map.copy": "Copy the path",
+  "map.copy-how": "Copy the path. For another file, click it with the right mouse button",
   "map.empty": "The disk has not been checked yet",
   "map.empty-more": "Press “Check the disk”. It usually takes a couple of minutes.",
   "map.failed": "The disk could not be checked",

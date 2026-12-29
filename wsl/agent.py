@@ -421,6 +421,7 @@ def main():
         reading = tree.running()
         payload = {
             'schemaVersion': 1, 'timestamp': timestamp(), 'hostname': socket.gethostname(),
+            'python': '.'.join(map(str, sys.version_info[:3])),
             **filesystem(), 'topWriter': top,
             'totalWriteBytesPerSecond': sum(item['writeBytesPerSecond'] for item in processes),
             'processes': processes, 'directories': directories,

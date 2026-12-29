@@ -21,7 +21,7 @@ internal sealed class RunLog(Journal journal, bool demo)
     internal void Start(string mode, string by) => Add("start", null, ("mode", mode), ("by", by));
 
     /// <summary>A second start: the first copy has not answered.</summary>
-    internal void Hung() => Add("start", new EventError("NotResponding", null, null), ("mode", "second"), ("by", "person"));
+    internal void Hung() => Add("ready", new EventError("NotResponding", null, null), ("ms", Ms(Stopwatch.GetElapsedTime(began))));
 
     internal void Ready() => Add("ready", null, ("ms", Ms(Stopwatch.GetElapsedTime(began))));
 

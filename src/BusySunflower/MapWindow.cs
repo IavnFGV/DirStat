@@ -4,11 +4,15 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shell;
+using System.Windows.Threading;
+using BusyGarden.Motion.Data;
 using BusyGarden.Wpf;
 using DiskSpaceMonitor;
 
@@ -44,7 +48,9 @@ internal sealed class MapWindow : Window
     private MapColors colours;
     private MapSource? disk;
     private DiskTreeSnapshot? shot;
-    private DiskTreeNode? node, pointed, kinds; // Kinds: the open disk by types, made when it is asked for.
+    private readonly Border flash = new() { CornerRadius = new CornerRadius(7), Margin = new Thickness(-6, -2, 0, -2), Opacity = 0 }; // Behind the path that has just been copied.
+    private readonly DispatcherTimer said = new() { Interval = TimeSpan.FromSeconds(Timings.Get("load-hold").Seconds) };
+    private DiskTreeNode? node, pointed, chosen, kinds; // Chosen: by a click, it stays while the mouse goes elsewhere. Kinds: the open disk by types, made when it is asked for.
     private int turn, listed = -1; // Turn: an answer that comes too late belongs to another disk.
     private bool ending, loading, slow, broken, plain, rights; // Plain: this reading goes without the rights of the administrator, rights: with them; that has been said.
 
@@ -114,6 +120,8 @@ internal sealed class MapWindow : Window
         view.IsDisk = app.IsWsl;
         view.Hovered += Point;
         view.Asked += Open;
+        view.Picked += Pick;
+        view.Called += at => Offer(at, view);
         view.Left += Up;
         view.Settled += () => Foot();
 
@@ -138,6 +146,9 @@ internal sealed class MapWindow : Window
 
         BusyGarden.Wpf.Sign.SetIcon(copy, "copy");
         copy.Click += (_, _) => Copy();
+        flash.SetResourceReference(Border.BackgroundProperty, "Tint");
+        said.Tick += (_, _) => Quiet();
+        AutomationProperties.SetLiveSetting(name, AutomationLiveSetting.Polite);
         name.FontWeight = FontWeights.SemiBold;
         full.SetResourceReference(FontFamilyProperty, "MonoFont");
         foreach (var line in new[] { name, full }) (line.TextWrapping, line.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
@@ -145,7 +156,7 @@ internal sealed class MapWindow : Window
         DockPanel.SetDock(size, Dock.Right);
         DockPanel.SetDock(copy, Dock.Left);
         copy.Margin = new Thickness(0, 0, 8, 0);
-        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 40, Children = { name, full } } } } };
+        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, new Grid { Children = { flash, new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 40, Children = { name, full } } } } } } };
         foot.SetResourceReference(Border.BorderBrushProperty, "Line");
 
         var body = new DockPanel();
@@ -170,6 +181,7 @@ internal sealed class MapWindow : Window
             app.Read -= Progress;
             app.Ended -= Done;
             app.Again -= Restart;
+            said.Stop();
         };
         IsVisibleChanged += (_, _) => { if (IsVisible) Progress(); else app.TidySoon(); }; // The day may have changed: «today» is another word now.
         PreviewKeyDown += Keys;
@@ -244,6 +256,7 @@ internal sealed class MapWindow : Window
         if (e.Key == Key.Back || e.Key == Key.System && e.SystemKey == Key.Left) Up();
         else if (e.Key == Key.F5 && disk != null) app.Check(disk);
         else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) Copy();
+        else if (e.Key == Key.Escape && chosen != null) Pick(null);
         else return;
         e.Handled = true;
     }
@@ -262,7 +275,7 @@ internal sealed class MapWindow : Window
         frame.Reword();
         (folders.Content, types.Content) = (Speech.Text("map.folders"), Speech.Text("map.types"));
         settings.ToolTip = Speech.Text("menu.settings");
-        copy.ToolTip = Speech.Text("map.copy");
+        copy.ToolTip = Speech.Text("map.copy-how");
         AutomationProperties.SetName(settings, Speech.Text("menu.settings"));
         other.ToolTip = Speech.Text("map.more-checks");
         AutomationProperties.SetName(other, Speech.Text("map.more-checks"));
@@ -397,7 +410,7 @@ internal sealed class MapWindow : Window
         (disk, shot, node, kinds, broken, plain, rights) = (next, null, null, null, false, false, false);
         disks.Open(next);
         var mine = ++turn;
-        Point(null);
+        Unpick();
         loading = false;
         Where();
         if (next.Running) { view.Watch(); listed = -1; Progress(); return; }
@@ -443,6 +456,7 @@ internal sealed class MapWindow : Window
             if (!view.Reading)
             {
                 (shot, node, kinds, loading) = (null, null, null, false);
+                Unpick();
                 turn++;
                 view.Watch();
                 Where();
@@ -520,7 +534,7 @@ internal sealed class MapWindow : Window
         if (next.Children.Count == 0) return;
         node = next;
         view.Show(next, Order(next));
-        Point(null);
+        Unpick();
         Where();
         List();
     }
@@ -539,7 +553,7 @@ internal sealed class MapWindow : Window
         {
             node = root;
             view.Show(root, Order(root));
-            Point(null);
+            Unpick();
             Where();
         }
         List();
@@ -559,17 +573,97 @@ internal sealed class MapWindow : Window
         Foot();
     }
 
-    private void Copy()
+    /// <summary>What the words under the map tell about, and what is copied.</summary>
+    private DiskTreeNode? Told => pointed ?? chosen ?? node;
+
+    /// <summary>Chosen, it comes back under the map as soon as the mouse has left the blocks: on the way to the button it must not become another one.</summary>
+    internal void Pick(DiskTreeNode? at)
     {
-        if ((pointed ?? node)?.FullPath is not { Length: > 0 } at) return;
-        try { Clipboard.SetText(at); }
-        catch (ExternalException) { size.Text = Speech.Text("map.not-copied"); return; } // Another program holds the clipboard.
-        size.Text = Speech.Text("map.copied");
+        chosen = at is { FullPath.Length: > 0 } ? at : null;
+        view.Mark(chosen);
+        Foot();
+    }
+
+    /// <summary>Another folder or disk is here: nothing is chosen in it yet.</summary>
+    private void Unpick()
+    {
+        Quiet();
+        pointed = null;
+        Pick(null);
+    }
+
+    /// <summary>What can be done with a block or a line, right at the mouse.</summary>
+    internal ContextMenu Offer(DiskTreeNode at, FrameworkElement from)
+    {
+        Pick(at);
+        var menu = ContextMenus.Create(from);
+        var title = Block("NoteText");
+        (title.Text, title.TextWrapping, title.TextTrimming, title.MaxWidth) = (at.Parent == null ? disk!.ShortName : at.DisplayName, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 320);
+        menu.Items.Add(new MenuItem { Header = title, IsEnabled = false });
+        Add("map.copy", "copy", () => Copy(at));
+        if (node?.Parent != null) Add("map.back", "back", Up);
+        menu.IsOpen = true;
+        return menu;
+
+        void Add(string words, string icon, Action act)
+        {
+            var item = new MenuItem { Header = Speech.Text(words) };
+            BusyGarden.Wpf.Sign.SetIcon(item, icon);
+            item.Click += (_, _) => act();
+            menu.Items.Add(item);
+        }
+    }
+
+    /// <summary>Tests leave the clipboard of the user alone.</summary>
+    internal Action<string> Put { get; set; } = Clipboard.SetText;
+
+    private void Copy() => Copy(Told);
+
+    internal void Copy(DiskTreeNode? at)
+    {
+        if (at?.FullPath is not { Length: > 0 } text) return;
+        var done = true;
+        try { Put(text); }
+        catch (ExternalException) { done = false; } // Another program holds the clipboard.
+        // The words stand where the eyes are, over the very path that was taken, and the next block does not wipe them at once.
+        (name.Text, full.Text) = (Speech.Text(done ? "map.copied" : "map.not-copied"), text);
+        UIElementAutomationPeer.CreatePeerForElement(name)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        said.Stop();
+        said.Start();
+        if (done) Flash();
+    }
+
+    // Table CP in docs/motion.md.
+    private void Flash()
+    {
+        flash.BeginAnimation(OpacityProperty, null);
+        flash.Opacity = 1;
+        if (!Animations.Allowed) return;
+        flash.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Time("lap-fade")));
+        var turn = new RotateTransform();
+        (copy.RenderTransform, copy.RenderTransformOrigin) = (turn, new Point(.5, .5));
+        var shake = new DoubleAnimationUsingKeyFrames { Duration = Time("shake"), FillBehavior = FillBehavior.Stop };
+        foreach (var (angle, at) in new[] { (0d, 0d), (-14, .2), (11, .45), (-6, .7), (0, 1) }) shake.KeyFrames.Add(new LinearDoubleKeyFrame(angle, KeyTime.FromPercent(at)));
+        turn.BeginAnimation(RotateTransform.AngleProperty, shake);
+    }
+
+    private static Duration Time(string name) => TimeSpan.FromSeconds(Timings.Get(name).Seconds);
+
+    /// <summary>The words about the copy have been read: the path under the mouse is here again.</summary>
+    private void Quiet()
+    {
+        if (!said.IsEnabled) return;
+        said.Stop();
+        flash.BeginAnimation(OpacityProperty, null);
+        flash.Opacity = 0;
+        if (Animations.Allowed) flash.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, Time("load-fade")) { FillBehavior = FillBehavior.Stop });
+        Foot();
     }
 
     private void Foot()
     {
-        copy.IsEnabled = (pointed ?? node)?.FullPath is { Length: > 0 };
+        copy.IsEnabled = Told?.FullPath is { Length: > 0 };
+        if (said.IsEnabled) return;
         if (disk?.Reading is { Stage: ScanStage.Reading } now)
         {
             name.Text = now.Files == 0 ? Speech.Text("map.starting", Phrases.Letter(disk.ShortName)) : Speech.Text("map.reading", Phrases.Letter(disk.ShortName));
@@ -578,7 +672,7 @@ internal sealed class MapWindow : Window
             return;
         }
         if (node == null && loading) return;
-        if ((pointed ?? node) is not { } at) { (name.Text, full.Text, size.Text) = ("", "", ""); return; }
+        if (Told is not { } at) { (name.Text, full.Text, size.Text) = ("", "", ""); return; }
         name.Text = at.Parent == null ? disk!.ShortName : at.DisplayName;
         full.Text = at.FullPath;
         var files = at.IsDirectory || at.Kind == "o" ? Speech.Text("files", Phrase.Number(at.Files)) : "";
@@ -625,7 +719,8 @@ internal sealed class MapWindow : Window
         {
             void On() { view.Point(at); Point(at); }
             void Off() { view.Point(null); Point(null); }
-            button.Click += (_, _) => Open(at);
+            button.Click += (_, _) => { if (at.Children.Count > 0 || app.IsWsl(at)) Open(at); else Pick(at); };
+            button.MouseRightButtonUp += (_, e) => { if (at.FullPath != "") Offer(at, button); e.Handled = true; };
             button.PreviewMouseLeftButtonDown += (_, e) => e.Handled = e.ClickCount > 1; // After the first click another folder may lie here.
             button.MouseEnter += (_, _) => On();
             button.MouseLeave += (_, _) => Off();

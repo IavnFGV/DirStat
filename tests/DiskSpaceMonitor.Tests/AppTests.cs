@@ -267,6 +267,7 @@ internal static class AppTests
         map.Whole(disks[0]);
         await Pictures.Settle();
         Check(map.Node!.Parent == null, "the button of the disk leads back to the whole disk");
+        await Copies(app, map);
         map.ByTypes(true);
         await Pictures.Settle();
         Check(map.Node!.Children[0].Group != null && map.Node.Children.All(one => one.Kind == "u" || one.IsDirectory) && Says(map, "Видео и звук"), "the map by types");
@@ -355,6 +356,57 @@ internal static class AppTests
             }
         }
         app.End();
+    }
+
+    /// <summary>The path of the chosen file is copied, whatever the mouse passes on its way to the button. The mouse itself: tests/copy_path.ps1.</summary>
+    private static async Task Copies(App app, MapWindow map)
+    {
+        var taken = new List<string>();
+        var put = map.Put;
+        map.Put = taken.Add;
+        var button = Inside<Button>(map).Single(one => Sign.GetIcon(one) == "copy");
+        void Press(Button one) => one.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        void Over(Button row, bool on) => row.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = on ? UIElement.MouseEnterEvent : UIElement.MouseLeaveEvent });
+        var file = map.Node!.Children[0];
+        while (file.Children.Count > 0) file = file.Children[0];
+        var row = Inside<Button>(map).First(one => System.Windows.Automation.AutomationProperties.GetName(one).StartsWith(map.Node.Children[1].DisplayName));
+
+        var menu = map.Offer(file, map.View);
+        await Pictures.Settle();
+        var items = menu.Items.Cast<MenuItem>().ToArray();
+        Check(items.Length == 2 && items[0] is { IsEnabled: false, Header: TextBlock { Text: var title } } && title == file.DisplayName, "the menu of a block names it, the whole disk has no way back");
+        menu.IsOpen = false;
+        Over(row, true);
+        Check(Says(map, map.Node.Children[1].FullPath) && !Says(map, file.FullPath), "the mouse passes over another folder");
+        Over(row, false);
+        Check(Says(map, file.FullPath), "it has left: the chosen file is back");
+        Press(button);
+        Check(taken.SequenceEqual([file.FullPath]) && Says(map, "Путь скопирован") && Says(map, file.FullPath), "the button copies the chosen file and says so");
+        Over(row, true);
+        Check(Says(map, "Путь скопирован"), "the words are not wiped by the next block");
+        for (var i = 0; i < 50 && Says(map, "Путь скопирован"); i++) await Task.Delay(100);
+        Check(!Says(map, "Путь скопирован") && Says(map, map.Node.Children[1].FullPath), "then the words go away");
+        map.Copy(map.Node.Children[1]);
+        Over(row, false);
+        items[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(taken.SequenceEqual([file.FullPath, map.Node.Children[1].FullPath, file.FullPath]), "the menu copies its own block");
+        map.Put = _ => throw new System.Runtime.InteropServices.ExternalException();
+        Press(button);
+        Check(Says(map, "Не скопировано"), "a busy clipboard is told about");
+        map.Put = taken.Add;
+
+        map.Open(map.Node.Children[0]);
+        await Pictures.Settle();
+        Press(button);
+        Check(taken[^1] == map.Node.FullPath, "in another folder nothing is chosen: the folder itself is copied");
+        menu = map.Offer(file, map.View);
+        await Pictures.Settle();
+        Check(menu.Items.Count == 3, "in a folder the menu leads back too");
+        ((MenuItem)menu.Items[2]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        await Pictures.Settle();
+        Check(map.Node.Parent == null, "and it does");
+        map.Put = put;
     }
 
     private sealed class Close : IEqualityComparer<double?>

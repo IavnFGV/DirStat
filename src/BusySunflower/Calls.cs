@@ -68,7 +68,8 @@ internal sealed class TimedWsl(RunLog log, IWslCommands wsl) : IWslCommands
         }
         catch (Exception error)
         {
-            log.Work(operation, error.GetType().Name, Stopwatch.GetElapsedTime(since), failed: true);
+            // A slow answer is asked for again. When that did not help, the line wsl_agent tells about the failure, once.
+            log.Work(operation, error.GetType().Name, Stopwatch.GetElapsedTime(since), failed: error is not TimeoutException);
             throw;
         }
     }
