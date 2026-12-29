@@ -195,7 +195,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         {
             agentWas = agent.State;
             var trouble = agent.State != AgentState.Unavailable ? null : agent.LastExit == null ? "AgentNotStarted" : "AgentEnded";
-            services.Log("wsl_agent", trouble, ("state", agent.State.ToString()), ("step", agent.Step), ("reason", agent.Status.Key), ("exit_code", agent.LastExit?.ToString() ?? "none"));
+            services.Log("wsl_agent", trouble, ("state", agent.State.ToString()), ("step", trouble == null ? "none" : agent.Step), ("reason", agent.Status.Key), ("exit_code", agent.LastExit?.ToString() ?? "none"));
         }
         if (State.Wsl?.Python is { } found && found != python && Version.TryParse(found, out _)) services.Run.Add("place", null, ("python", python = found)); // WSL is not woken to ask.
         if (State.Alerts.Count > 0 && Settings.Hints) Say(State.Alerts[0].ToString(), string.Join("\n", State.Alerts.Skip(1).Select(alert => alert.ToString()).Append(Speech.Text("hint.look"))));
