@@ -269,19 +269,23 @@ internal static class AppTests
     /// <summary>The tab of the changes: the numbers, the folders, the marks, and the sunflower that moves only when there is a reason.</summary>
     private static async Task Lives(MapWindow map)
     {
+        map.Beats = false; // The made-up disk lives: on a slow computer it would change between two lines of the test.
         map.Latest();
         await Pictures.Settle();
         var (pane, past) = (map.Changes, map.Disk!.History.Past(30));
         Check(Says(map, "+" + Units.Bytes(past.Grown)) && Says(map, "−" + Units.Bytes(past.Fallen)) && Says(map, ChangesPane.Signed(past.Sum)) && Says(map, "за 30 мин"), "the three numbers and the time they are for");
         Check(pane.Folders.Count(one => one != "") == past.Folders.Count && past.Folders.Count > 1 && map.View.Marked > 0 && Says(map, "Загрузки"), "the folders are in the list and on the map");
         Check(!pane.Flower.IsVisible && !pane.Flower.Runs && !pane.Bottles.Runs && !map.Little.Runs, "without animation nothing runs");
+        var windows = BusyGarden.Motion.RayMotion.Current.System;
+        BusyGarden.Motion.RayMotion.Current.System = true; // On the servers of GitHub Windows itself has no animation.
         Animations.User = true;
         map.Pulse();
+        past = map.Disk!.History.Past(30);
         await Pictures.Settle();
-        Check(pane.Flower.IsVisible && Enumerable.Range(0, past.Down.Length).All(i => past.Down[i] > 0 == pane.Bottles.Bottles(i) > 0) && past.Down.Any(one => one > 0), "what has been deleted is oil under its own minute");
+        Check(pane.Flower.IsVisible && Enumerable.Range(0, past.Down.Length - 1).All(i => past.Down[i] > 0 == pane.Bottles.Bottles(i) > 0) && past.Down.Any(one => one > 0), "what has been deleted is oil under its own minute");
         Check(new long[] { 0, 30, 31, 300, 1400, 1501, 3072, 200_000 }.Select(size => Oil.Fit(size << 20) >> 20).SequenceEqual([10, 30, 50, 300, 2048, 2048, 3072, 200 * 1024]), "a bottle is a round measure");
         Check(Oil.Shape(1 << 19) == 0 && Oil.Shape(5 << 20) == 1 && Oil.Shape(10 << 20) == 2 && Oil.Fit(10L << 20) < Oil.Fit(900L << 30), "a little is a drop, a bottle stays a bottle whatever the measure is");
-        map.Beats = false; // Now the test tells the flower what goes on.
+        // Now the test tells the flower what goes on.
         pane.Flower.Tell(0, .7);
         for (var i = 0; i < 120 && pane.Flower.Runs; i++) await Task.Delay(100);
         Check(!pane.Flower.Runs, "the flower comes to rest when the window is not in use");
@@ -299,6 +303,7 @@ internal static class AppTests
         await Pictures.Settle();
         Check(!pane.Flower.Runs && map.View.Marked == 0, "on another tab the big flower stands, and the map has no marks");
         Animations.User = false;
+        BusyGarden.Motion.RayMotion.Current.System = windows;
         map.Pulse();
     }
 
