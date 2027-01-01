@@ -70,6 +70,16 @@ internal static class Pictures
             map.Whole(disks[0]);
             map.ByTypes(true);
             await Shoot(map, "map-types");
+            map.Latest();
+            await Shoot(map, "changes-still");
+            Animations.User = true;
+            map.Pulse();
+            await Task.Delay(1500);
+            await Shoot(map, "changes");
+            Animations.User = false;
+            (map.Width, map.Height) = (map.MinWidth, map.MinHeight);
+            await Shoot(map, "changes-narrow");
+            (map.Width, map.Height) = (width, height);
             map.ByTypes(false);
             map.Choose(disks[0]);
             (map.Width, map.Height) = (map.MinWidth, map.MinHeight);

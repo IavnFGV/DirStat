@@ -18,10 +18,15 @@ Press “Check the disk”. Every file becomes a block: the more space it takes,
 - Under the map there are the name, the path and the size of what the mouse points at. To copy a path, click a block or a line with the right mouse button and choose “Copy the path”. The file stays chosen: move the mouse anywhere, the button below copies that very file. Ctrl+C copies what the mouse points at.
 - “By type” lays the same map out in another way: video, programs, pictures and the rest, with the biggest files of the whole disk inside, wherever they lie. A click on “Video and sound” leaves only them. Small files of one type are one block.
 - The map keeps itself up to date. Delete a folder or download a file, and it is seen in a few seconds, without checking the whole disk again. Only the changed folders are read. The WSL disk, external disks and most of the Windows folder are not followed, and what has changed while the program was closed is shown by a new check.
+- The little sunflower at the foot of the window shows what happens to the disk now. A click on it opens “Changes”.
 - The block of the WSL disk opens the map of what is inside.
 - The program deletes and changes nothing, it only shows.
 
 ![The map by types of files](docs/images/en/types.png)
+
+**“Changes”** show what has been added and what has been deleted in 10 minutes, half an hour, an hour or three hours. Seeds above the line are what has been written. Oil below it is what has been deleted, one bottle for a minute. Beside them are the folders where it happened, and on the map they stay bright. The sunflower grows seeds while the disk is written to and drops them when something is deleted. With the animation off there are plain bars instead. The history is kept in memory while the program is open.
+
+![Changes of half an hour](docs/images/en/changes.png)
 
 **While a disk is being read**, the map is a field of seeds. The sun goes over it, and flowers come up right behind it in the colours of the files just read. At the end the flowers become the blocks of files, the blocks draw together, and the names of the folders appear above them. The marks on the button of every disk show how much of it has been read, whichever map is open. The animation can be turned off: the progress is seen without it too.
 

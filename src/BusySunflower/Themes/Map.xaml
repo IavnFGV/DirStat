@@ -20,6 +20,13 @@
     <Color x:Key="Map.Dark.Unseen">#403D3A</Color>
     <Color x:Key="Map.Dark.Seed">#F0CFA0</Color>
     <Color x:Key="Map.Dark.Sun">#FFD45C</Color>
+    <!-- What has come to the disk is seeds, what has left it is oil; GoneInk is the oil as words. -->
+    <Color x:Key="Map.Light.Came">#7A4A26</Color>
+    <Color x:Key="Map.Light.GoneInk">#9A5F00</Color>
+    <Color x:Key="Map.Light.Gone">#E39A00</Color>
+    <Color x:Key="Map.Dark.Came">#C99A6C</Color>
+    <Color x:Key="Map.Dark.GoneInk">#FFC94A</Color>
+    <Color x:Key="Map.Dark.Gone">#FFC94A</Color>
     <!-- Words on a block. -->
     <Color x:Key="Map.InkDark">#0B0B0B</Color>
     <Color x:Key="Map.InkLight">#FFFFFF</Color>

@@ -2,6 +2,9 @@ using System.ComponentModel;
 
 namespace DiskSpaceMonitor;
 
+/// <summary>What has changed in one folder: how many bytes came and went, by how many it has grown, and between which minutes. From is -1 when that is not known.</summary>
+public readonly record struct FolderMove(DiskTreeNode Folder, long Moved, long Grown, int From, int To);
+
 /// <summary>
 /// Brings a finished map up to date by reading only the folders that have changed. The reading goes on any thread and leaves the map
 /// alone, <see cref="Apply"/> is quick and belongs to the thread that shows it.
@@ -20,6 +23,7 @@ public sealed class TreeUpdate
         internal readonly List<DiskTreeNode> Files = [], Added = [];
         internal readonly HashSet<DiskTreeNode> Stay = [];
         internal long Small, SmallCount, Own;
+        internal (int From, int To) Time;
     }
 
     private readonly DiskTreeSnapshot shot;
@@ -30,6 +34,9 @@ public sealed class TreeUpdate
     private readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
     private List<Change> changes = [];
     private long? used;
+
+    /// <summary>How much was taken on the whole disk at the last reading.</summary>
+    public long? Used => used;
 
     public TreeUpdate(DiskTreeSnapshot shot)
     {
@@ -45,17 +52,19 @@ public sealed class TreeUpdate
     {
         if (small.Count > MostKnown) small.Clear();
         var replaced = new HashSet<string>(news.Replaced, StringComparer.OrdinalIgnoreCase);
-        var folders = new Dictionary<DiskTreeNode, (string Path, HashSet<string> Inside)>();
+        var folders = new Dictionary<DiskTreeNode, (string Path, HashSet<string> Inside, int From, int To)>();
         foreach (var path in news.Dirty)
         {
             if (Find(path) is not { } found || Skipped(found.Path)) continue;
-            if (!folders.TryGetValue(found.Node, out var folder)) folders[found.Node] = folder = (found.Path, new(StringComparer.OrdinalIgnoreCase));
+            if (!folders.TryGetValue(found.Node, out var folder)) folder = (found.Path, new(StringComparer.OrdinalIgnoreCase), int.MaxValue, 0);
+            var (from, to) = news.Times.TryGetValue(path, out var time) ? time : (-1, 0);
+            folders[found.Node] = (folder.Path, folder.Inside, Math.Min(folder.From, from), Math.Max(folder.To, to));
             if (found.Next != null) folder.Inside.Add(found.Next);
         }
         changes = [];
         using var reader = new DirectoryReader();
-        foreach (var (node, (path, inside)) in folders)
-            if (Look(reader, node, path, inside, replaced) is { } change) changes.Add(change);
+        foreach (var (node, (path, inside, from, to)) in folders)
+            if (Look(reader, node, path, inside, replaced) is { } change) { change.Time = (from, to); changes.Add(change); }
         used = whole ? WindowsTreeScanner.Used(root) : null;
     }
 
@@ -151,16 +160,20 @@ public sealed class TreeUpdate
 
     // ---------------------------------------------------------------- the map
     /// <summary>Puts on the map what has been read. Folders and files that stay are the same objects as before.</summary>
-    /// <returns>The folders that have changed, and how many bytes came and went in each.</returns>
-    public IReadOnlyList<(DiskTreeNode Folder, long Moved)> Apply()
+    /// <returns>The folders that have changed.</returns>
+    public IReadOnlyList<FolderMove> Apply()
     {
         var tree = shot.Tree!;
-        var moved = new List<(DiskTreeNode, long)>();
+        var moved = new List<FolderMove>();
         var (listed, folded) = Types(tree);
         var unseen = tree.Children.Find(one => one.Kind == "u");
         if (unseen != null) { tree.Children.Remove(unseen); tree.Size -= unseen.Size; }
         foreach (var change in changes)
-            if (On(change.Node)) moved.Add((change.Node, Put(change)));
+            if (On(change.Node))
+            {
+                var was = change.Node.Size;
+                moved.Add(new(change.Node, Put(change), change.Node.Size - was, change.Time.From, change.Time.To));
+            }
         changes = [];
         var (bytes, files) = (tree.Size, tree.FileCount);
         if (whole && used is { } taken)
@@ -175,7 +188,7 @@ public sealed class TreeUpdate
                 tree.Insert(unseen);
                 tree.Size += now;
             }
-            if (was != now) moved.Add((tree, Math.Abs(now - was)));
+            if (was != now) moved.Add(new(tree, Math.Abs(now - was), 0, -1, 0)); // The disk itself, no folder.
         }
         else if (unseen != null) { tree.Insert(unseen); tree.Size += unseen.Size; }
         tree.KindSums = null;

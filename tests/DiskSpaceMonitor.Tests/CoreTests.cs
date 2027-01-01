@@ -21,6 +21,7 @@ internal static class CoreTests
             Policy();
             MapTests.Run(check, Folder("reading"));
             Stages(folder: Folder("stages"));
+            Changes();
             Follow(Folder("follow"));
             await Manager(Folder("agent"));
             await Map(Folder("map"));
@@ -49,6 +50,53 @@ internal static class CoreTests
         Check(seen is ScanStage.Reading or ScanStage.Read, "stage of a started scan");
         Check(SpinWait.SpinUntil(() => source.Reading.Stage == ScanStage.Read, 10_000) && source.Reading.ReadAt is not null, "stage after the scan");
         source.Changes.Dispose();
+    }
+
+    /// <summary>What has changed, minute by minute, with a clock of its own.</summary>
+    private static void Changes()
+    {
+        const long MiB = 1 << 20;
+        var (now, used) = (1000.5, 500_000 * MiB);
+        var history = new ChangeHistory(@"C:\", () => now);
+        void Go(long bytes, string? folder = null, double minutes = 1)
+        {
+            now += minutes;
+            history.Sample(used += bytes);
+            if (folder != null) history.Add(folder, (int)now, (int)now, bytes);
+        }
+        history.Sample(used);
+        Check(history.Past(30) is { Grown: 0, Fallen: 0, Known: 29, Folders.Count: 0 } && history.Runs().Count == 0 && history.Rate == 0, "nothing has changed yet");
+        Go(100 * MiB, @"C:\Users\me\Downloads");
+        Go(134 * MiB, @"C:\Users\me\Downloads");
+        Check(history.Runs() is [{ Path: @"C:\Users\me\Downloads", Bytes: 234 * MiB, Minutes: 2, Ago: 0, Fresh: 1 }], "a change tells for how long it has gone on");
+        Go(-500 * MiB, @"C:\Backup");
+        Go(7 * MiB);
+        var past = history.Past(30);
+        Check(past.Grown == 241 * MiB && past.Fallen == 500 * MiB && past.Sum == -259 * MiB && past.Up.Length == 30, "what came and what went are counted apart");
+        Check(past.Folders.Sum(one => one.Bytes) + past.Rest == past.Sum && past.Rest == 7 * MiB && past.Folders[0].Path == @"C:\Backup", "the folders and the rest add up to the sum");
+        now += 6;
+        history.Sample(used);
+        var old = history.Runs().First(one => one.Path == @"C:\Backup");
+        Check(old.Ago == 7 && old.Fresh is > .3 and < .4 && history.Rate == 0, "a mark fades with time");
+        Go(50 * MiB, @"C:\Users\me\Downloads", 1);
+        Check(history.Runs().First(one => one.Path.EndsWith("Downloads")) is { Bytes: 50 * MiB, Minutes: 1, Ago: 0 }, "after a quiet time it is counted from the beginning");
+        now += 12;
+        Check(history.Runs().Count == 0 && history.Past(10).Grown == 0 && history.Past(60).Grown == 291 * MiB, "and is gone, while the longer time still has it");
+        history.Add(@"C:\Old", (int)now, (int)now, 900 * MiB, sure: false);
+        Check(history.Past(30).Folders.All(one => one.Path != @"C:\Old"), "a folder that has grown by more than the disk changed long ago");
+        for (var i = 0; i < 40; i++) history.Add($@"C:\Cache\{i}", (int)now, (int)now, 2 * MiB);
+        Check(history.Past(10).Folders is [{ Path: @"C:\Cache", Bytes: 80 * MiB }], "many little ones are told as the folder around them");
+        for (var i = 0; i < 20_000; i++) history.Add($@"C:\Many\{i}", (int)now, (int)now, i);
+        Check(history.Notes <= 4000, "its memory has a limit");
+        now += 100;
+        history.Sample(used);
+        var was = history.Past(180).Up.Where(one => one > 0).ToArray();
+        now += 1;
+        history.Sample(used);
+        Check(was.SequenceEqual(history.Past(180).Up.Where(one => one > 0)) && history.Past(180).Up.Length == 30, "the columns do not change while time goes");
+        now += 400;
+        history.Sample(used);
+        Check(history.Past(180) is { Grown: 0, Fallen: 0, Known: 0 }, "after three hours nothing is left");
     }
 
     /// <summary>A map that is brought up to date has to be the one a new scan would make.</summary>
@@ -86,7 +134,7 @@ internal static class CoreTests
         Scan();
         var shot = source.Load();
         var update = new TreeUpdate(shot);
-        IReadOnlyList<(DiskTreeNode Folder, long Moved)> Renew()
+        IReadOnlyList<FolderMove> Renew()
         {
             update.Read(source.Changes.Take());
             return update.Apply();
@@ -106,6 +154,11 @@ internal static class CoreTests
         Check(source.Changes.Complete && !source.Changes.Any, "after a scan every change is known");
         var (kept, film) = (shot.Tree!.Children.First(one => one.Name == "big2"), shot.Extensions.First(one => one.Ext == ".mp4").Size);
         Put("big2\\new.bin", 300_000);
+        var told = source.Changes;
+        SpinWait.SpinUntil(() => told.Any, 5000);
+        var news = told.Take();
+        Check(news.Times.Any(one => one.Value.Last >= one.Value.First && one.Value.First > 0), "it is known when a folder has changed");
+        told.Return(news);
         Check(Agrees() && shot.Tree.Children.Contains(kept) && kept.Children[0].Name == "new.bin", "a new file comes on the map, and its folder stays the same object");
         File.Delete(Path.Combine(disk, "apart.mp4"));
         Check(Agrees() && film > 0 && shot.Extensions.All(one => one.Ext != ".mp4"), "a deleted file leaves the map and its type");

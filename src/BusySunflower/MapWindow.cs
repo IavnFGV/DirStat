@@ -39,7 +39,16 @@ internal sealed class MapWindow : Window
     private readonly Border note = new() { Margin = new Thickness(12, 0, 12, 6), MinHeight = 42, Visibility = Visibility.Collapsed };
     private readonly TextBlock noteText = Block("BodyText");
     private readonly Button noteAct = new() { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly RadioButton folders = new() { GroupName = "Lists", MinWidth = 98, IsChecked = true }, types = new() { GroupName = "Lists", MinWidth = 98 };
+    private readonly RadioButton folders = new() { GroupName = "Lists", MinWidth = 98, IsChecked = true }, types = new() { GroupName = "Lists", MinWidth = 98 }, latest = new() { GroupName = "Lists", MinWidth = 98 };
+    private readonly Dictionary<int, RadioButton> spans = [];
+    private readonly Border spanPlate;
+    private readonly ChangesPane changes = new() { Visibility = Visibility.Collapsed };
+    private readonly LiveFlower little = new() { Width = 62, Height = 48 };
+    private readonly ChangeChart littleChart = new() { Width = 120, Height = 40, Visibility = Visibility.Collapsed };
+    private readonly TextBlock lately = ChangesPane.Words("NoteText");
+    private readonly Button strip = new() { Visibility = Visibility.Collapsed };
+    private readonly DispatcherTimer pulse = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
+    private (MapSource, int, int, int)? told; // What the changes were told about last: the disk, its version, the minute and the span.
     private readonly WrapPanel key = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), ClipToBounds = true };
     private readonly UniformGrid list = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll;
@@ -105,7 +114,7 @@ internal sealed class MapWindow : Window
         KeyboardNavigation.SetTabNavigation(header, KeyboardNavigationMode.Local);
         header.SizeChanged += (_, _) => Fit();
         acts.SizeChanged += (_, _) => Fit();
-        SizeChanged += (_, _) => { below!.Height = ActualHeight < 680 ? 96 : 148; Caption(); };
+        SizeChanged += (_, _) => { below!.Height = ActualHeight < 680 ? 96 : 148; lately.Visibility = ActualWidth < Narrow ? Visibility.Collapsed : Visibility.Visible; Caption(); };
 
         noteAct.Click += (_, _) =>
         {
@@ -130,8 +139,8 @@ internal sealed class MapWindow : Window
         view.Left += Up;
         view.Settled += () => Foot();
 
-        var tabs = new UniformGrid { Rows = 1, Children = { folders, types } };
-        foreach (var tab in new[] { folders, types })
+        var tabs = new UniformGrid { Rows = 1, Children = { folders, types, latest } };
+        foreach (var tab in new[] { folders, types, latest })
         {
             tab.SetResourceReference(StyleProperty, "Choice");
             tab.Checked += (_, _) => Regroup();
@@ -139,15 +148,34 @@ internal sealed class MapWindow : Window
         var tabPlate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = tabs, VerticalAlignment = VerticalAlignment.Center };
         tabPlate.SetResourceReference(Border.BackgroundProperty, "Line");
         DockPanel.SetDock(tabPlate, Dock.Left);
+        var choices = new UniformGrid { Rows = 1 };
+        foreach (var minutes in AppSettings.Spans)
+        {
+            var one = spans[minutes] = new RadioButton { GroupName = "Spans", MinWidth = 66, IsChecked = app.Settings.Span == minutes };
+            one.SetResourceReference(StyleProperty, "Choice");
+            one.Checked += (_, _) => { app.Settings.ChangesMinutes = minutes; if (!app.Still) app.Settings.Save(); Pulse(); };
+            choices.Children.Add(one);
+        }
+        spanPlate = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(3), Child = choices, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        spanPlate.SetResourceReference(Border.BackgroundProperty, "Line");
+        DockPanel.SetDock(spanPlate, Dock.Right);
         DockPanel.SetDock(path, Dock.Left);
         path.Margin = new Thickness(8, 0, 0, 0);
         // Its height never changes, or the map would jump when a folder opens.
-        var above = new DockPanel { Height = 44, Margin = new Thickness(12, 6, 12, 2), Children = { tabPlate, path, key } };
+        var above = new DockPanel { Height = 44, Margin = new Thickness(12, 6, 12, 2), Children = { tabPlate, spanPlate, path, key } };
         above.SizeChanged += (_, _) => Where();
         scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Margin = new Thickness(8, 0, 4, 4) };
         scroll.SizeChanged += (_, _) => list.Columns = Math.Max(2, (int)(scroll.ActualWidth / 200));
 
-        below = new DockPanel { Height = 148, Children = { scroll } };
+        below = new DockPanel { Height = 148, Children = { new Grid { Children = { scroll, changes } } } };
+        changes.Asked += at => { if (Find(at) is { } folder) { if (folder.Children.Count > 0) Open(folder); else Pick(folder); } };
+        changes.Pointed += at => { var folder = at == null ? null : Find(at); view.Point(folder); Point(folder); };
+        strip.SetResourceReference(StyleProperty, "MapRow");
+        strip.Margin = new Thickness(12, -4, 0, -4);
+        (lately.VerticalAlignment, lately.Margin, lately.MinWidth) = (VerticalAlignment.Center, new Thickness(8, 0, 0, 0), 74);
+        strip.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { little, littleChart, lately } };
+        strip.Click += (_, _) => latest.IsChecked = true;
+        pulse.Tick += (_, _) => Pulse();
 
         BusyGarden.Wpf.Sign.SetIcon(copy, "copy");
         copy.Click += (_, _) => Copy();
@@ -160,8 +188,9 @@ internal sealed class MapWindow : Window
         (size.VerticalAlignment, size.Margin) = (VerticalAlignment.Center, new Thickness(16, 0, 0, 0));
         DockPanel.SetDock(size, Dock.Right);
         DockPanel.SetDock(copy, Dock.Left);
+        DockPanel.SetDock(strip, Dock.Right);
         copy.Margin = new Thickness(0, 0, 8, 0);
-        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, new Grid { Children = { flash, new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinHeight = 40, Children = { name, full } } } } } } };
+        var foot = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(10, 7, 16, 8), Child = new DockPanel { Children = { copy, size, strip, new Grid { MinHeight = 50, Children = { flash, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, full } } } } } } };
         foot.SetResourceReference(Border.BorderBrushProperty, "Line");
 
         var body = new DockPanel();
@@ -189,9 +218,10 @@ internal sealed class MapWindow : Window
             app.Ended -= Done;
             app.Again -= Restart;
             follow.Stop();
+            pulse.Stop();
             said.Stop();
         };
-        IsVisibleChanged += (_, _) => { follow.IsEnabled = IsVisible; if (IsVisible) Progress(); else { _ = Keep(); app.TidySoon(); } }; // The day may have changed: «today» is another word now.
+        IsVisibleChanged += (_, _) => { follow.IsEnabled = pulse.IsEnabled = IsVisible; if (IsVisible) { told = null; Progress(); Pulse(); } else { _ = Keep(); app.TidySoon(); } }; // The day may have changed: «today» is another word now.
         PreviewKeyDown += Keys;
         ShowDisks();
         Reword();
@@ -273,6 +303,11 @@ internal sealed class MapWindow : Window
     {
         colours = new(app.Theme.Dark);
         view.Paint();
+        changes.Paint();
+        little.Redraw();
+        littleChart.Paint(colours);
+        told = null;
+        Pulse();
         Legend();
         List();
     }
@@ -281,7 +316,12 @@ internal sealed class MapWindow : Window
     {
         Title = Phrases.Name;
         frame.Reword();
-        (folders.Content, types.Content) = (Speech.Text("map.folders"), Speech.Text("map.types"));
+        (folders.Content, types.Content, latest.Content) = (Speech.Text("map.folders"), Speech.Text("map.types"), Speech.Text("changes.tab"));
+        foreach (var (minutes, one) in spans) one.Content = Span(minutes);
+        AutomationProperties.SetName(spanPlate, Speech.Text("changes.span"));
+        strip.ToolTip = Speech.Text("changes.open");
+        changes.Reword();
+        told = null;
         settings.ToolTip = Speech.Text("menu.settings");
         copy.ToolTip = Speech.Text("map.copy-how");
         AutomationProperties.SetName(settings, Speech.Text("menu.settings"));
@@ -307,6 +347,7 @@ internal sealed class MapWindow : Window
     private void Legend()
     {
         key.Children.Clear();
+        if (latest.IsChecked == true) return; // The choice of time stands there.
         var sums = node?.Parent == null ? null : FileKinds.Sums(node);
         foreach (var kind in Enum.GetValues<FileKind>())
         {
@@ -332,7 +373,7 @@ internal sealed class MapWindow : Window
         var skipped = 0;
         var parts = new StackPanel { Orientation = Orientation.Horizontal };
         path.Children.Add(parts);
-        var most = Math.Max(260, ((FrameworkElement)path.Parent).ActualWidth * .6);
+        var most = Math.Max(260, ((FrameworkElement)path.Parent).ActualWidth * (latest.IsChecked == true ? .35 : .6));
         for (; ; skipped++)
         {
             parts.Children.Clear();
@@ -419,6 +460,8 @@ internal sealed class MapWindow : Window
         (update, stale, drift) = (null, false, 0);
         (disk, shot, node, kinds, broken, plain, rights) = (next, null, null, null, false, false, false);
         disks.Open(next);
+        told = null;
+        view.Tell([]);
         var mine = ++turn;
         Unpick();
         loading = false;
@@ -550,7 +593,7 @@ internal sealed class MapWindow : Window
         {
             await Task.Run(() => work.Read(news));
             if (shot != mine || from.Running) { changes.Return(news); return; }
-            Renew(work);
+            Renew(work, changes.Complete);
         }
         catch (Exception error) { app.Services.Log("map_follow", error); } // The old map stays, and a scan makes it right.
         finally
@@ -562,9 +605,11 @@ internal sealed class MapWindow : Window
         }
     }
 
-    private void Renew(TreeUpdate work)
+    private void Renew(TreeUpdate work, bool sure)
     {
         var moved = work.Apply();
+        if (work.Used is { } used) disk!.History.Sample(used);
+        foreach (var one in moved) if (one.From >= 0) disk!.History.Add(one.Folder.FullPath, one.From, one.To, one.Grown, sure);
         if (moved.Count == 0) return;
         var byTypes = kinds != null && types.IsChecked == true;
         if (kinds != null)
@@ -607,6 +652,56 @@ internal sealed class MapWindow : Window
         Relist();
     }
 
+    /// <summary>What has changed is told again, if there is something new to tell. It costs next to nothing: all of it is in memory.</summary>
+    internal void Pulse()
+    {
+        if (!IsVisible || WindowState == WindowState.Minimized) return;
+        var (ready, open) = (disk != null && shot != null && !view.Reading && !loading, latest.IsChecked == true);
+        strip.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        if (!ready) return;
+        if (!app.Still) (disk as DemoDisk)?.Live();
+        var (history, span) = (disk!.History, app.Settings.Span);
+        var (rate, full) = (history.Rate, app.Full(disk));
+        var now = (disk, history.Version, ChangeHistory.Minute, open ? -span : span);
+        if (told != now)
+        {
+            told = now;
+            past = history.Past(span, folders: open);
+            lately.Text = (Math.Abs(past.Sum) < ChangesPane.Quiet ? Speech.Text("changes.quiet") : ChangesPane.Signed(past.Sum)) + "\n" + Speech.Text("changes.over", Span(span));
+            littleChart.Show(past);
+        }
+        (little.Visibility, littleChart.Visibility) = Animations.Allowed ? (Visibility.Visible, Visibility.Collapsed) : (Visibility.Collapsed, Visibility.Visible);
+        little.Aside = open;
+        little.Tell(open || Math.Abs(rate) < ChangesPane.Quiet ? 0 : rate, full);
+        if (!open) return;
+        changes.Tell(past!, rate, full, disk is DemoDisk or { Changes.Works: true } && disk.ShortName != "WSL");
+        view.Tell([.. history.Runs().Take(8).Select(run => (Run: run, Folder: Find(run.Path))).Where(one => one.Folder != null).Select(one => new ChangeMark(one.Folder!, one.Run.Bytes > 0,
+            Speech.Text("changes.mark", ChangesPane.Signed(one.Run.Bytes), one.Run.Minutes), one.Run.Ago switch { 0 => Speech.Text("changes.now"), 1 => Speech.Text("changes.just"), var ago => Speech.Text("changes.ago", ago) }, Math.Round(one.Run.Fresh, 2)))]);
+    }
+
+    /// <summary>For the tests: the changes are told again every two seconds.</summary>
+    internal bool Beats { set => pulse.IsEnabled = value; }
+
+    private ChangePast? past;
+    internal ChangesPane Changes => changes;
+    internal LiveFlower Little => little;
+
+    private static string Span(int minutes) => Speech.Text("changes.span-" + minutes);
+
+    /// <summary>A folder of the open disk, or the nearest one above it that is on the map.</summary>
+    private DiskTreeNode? Find(string path)
+    {
+        if (shot?.Tree is not { } at) return null;
+        var root = at.FullPath.TrimEnd('\\');
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+        foreach (var name in path[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (at.Children.Find(one => one.IsDirectory && one.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } next) break;
+            at = next;
+        }
+        return at == shot.Tree ? null : at;
+    }
+
     /// <summary>The map goes out of sight: what it has learnt is written to its file.</summary>
     private async Task Keep()
     {
@@ -640,8 +735,22 @@ internal sealed class MapWindow : Window
     /// <summary>For the tests, as a click on the tab.</summary>
     internal void ByTypes(bool on) => (on ? types : folders).IsChecked = true;
 
+    /// <summary>For the tests, as a click on the tab.</summary>
+    internal void Latest() => latest.IsChecked = true;
+
+    private bool typed; // The map stands by types.
+
     private void Regroup()
     {
+        var open = latest.IsChecked == true;
+        (scroll.Visibility, changes.Visibility, spanPlate.Visibility) = open ? (Visibility.Collapsed, Visibility.Visible, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed, Visibility.Collapsed);
+        if (!open) view.Tell([]);
+        told = null;
+        Pulse();
+        var was = typed;
+        typed = types.IsChecked == true;
+        // The changes are shown on the same map of folders: the open one stays.
+        if (!was && !typed) { Where(); return; }
         if (Root is { } root && disk?.Running != true)
         {
             node = root;

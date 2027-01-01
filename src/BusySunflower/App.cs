@@ -193,6 +193,9 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (closing || monitor == null) return;
         State = monitor.Poll(DateTimeOffset.UtcNow);
         wslDisk?.Update(State.Wsl?.TreeScan, State.Wsl?.UsedGiB ?? 0);
+        foreach (var disk in Disks.OfType<WindowsMapSource>())
+            if (State.Drives.Any(one => one.Error == null && one.Name.TrimEnd('\\') == disk.ShortName)) disk.Measure();
+        if (State.Wsl is { } inside) wslDisk?.History.Sample((long)(inside.UsedGiB * (1L << 30)));
         if (agent != null && agent.State != agentWas && agent.State != AgentState.Starting)
         {
             agentWas = agent.State;
@@ -329,6 +332,9 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (disk.ShortName == "WSL") return State.Wsl is { } wsl ? Speech.Text("disks.free-of", Units.GiB(Metrics.EffectiveWslFree(wsl.AvailableGiB, State.Vhdx?.HostFreeGiB)), Units.GiB(wsl.TotalGiB)) : null;
         return State.Drives.FirstOrDefault(one => one.Name.TrimEnd('\\') == disk.ShortName) is { } known ? Speech.Text("disks.free-of", Units.GiB(known.FreeGiB), Units.GiB(known.TotalGiB)) : null;
     }
+
+    /// <summary>The taken share of a disk.</summary>
+    internal double Full(MapSource disk) => (disk.ShortName == "WSL" ? State.Wsl?.UsedPercent : State.Drives.FirstOrDefault(one => one.Name.TrimEnd('\\') == disk.ShortName)?.UsedPercent) / 100 ?? .6;
 
     /// <summary>A file that is the disk of WSL.</summary>
     internal bool IsWsl(DiskTreeNode node) => node.Kind == "f" && node.Name.EndsWith(".vhdx", StringComparison.OrdinalIgnoreCase) && Disks.Any(disk => disk.ShortName == "WSL")

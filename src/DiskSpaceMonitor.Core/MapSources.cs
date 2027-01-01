@@ -68,6 +68,10 @@ public abstract class MapSource
     public abstract void StartScan(bool tryAdmin);
     /// <summary>What changes on the disk after it has been read, or null when nobody tells about it.</summary>
     public virtual DiskFollower? Changes => null;
+    private ChangeHistory? history;
+    /// <summary>What has changed in the last hours, for as long as the program runs.</summary>
+    public virtual ChangeHistory History => history ??= new(Root);
+    protected virtual string Root => "/";
     /// <summary>Writes the map with the changes it already shows. Nobody may touch it meanwhile.</summary>
     public virtual void Keep(DiskTreeSnapshot shot) { }
     /// <summary>The disk has been read and is on the map: its parts are not needed any more.</summary>
@@ -176,6 +180,7 @@ public sealed class WindowsMapSource : MapSource
     }
 
     public override DiskFollower Changes { get; }
+    protected override string Root => root;
 
     public override DiskTreeSnapshot Load()
     {
@@ -193,6 +198,9 @@ public sealed class WindowsMapSource : MapSource
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.Error($"The map of {root} could not be kept", ex); }
     }
+
+    /// <summary>Asks Windows how much is taken. No file is read.</summary>
+    public void Measure() { if (WindowsTreeScanner.Used(root) is { } used) History.Sample(used); }
 
     public override string ShortName => root.TrimEnd('\\');
     public override string CachePath { get; }
