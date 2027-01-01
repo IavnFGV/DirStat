@@ -34,7 +34,7 @@ public sealed class ChangeHistory(string root, Func<double>? clock = null)
 
     private readonly object gate = new();
     private readonly string root = root.TrimEnd('\\');
-    private readonly Func<double> clock = clock ?? (() => Environment.TickCount64 / 60_000d);
+    private readonly Func<double> clock = clock ?? (() => At(Environment.TickCount64));
     private readonly long[] up = new long[Kept], down = new long[Kept];
     private readonly Queue<(double At, long Used)> lately = new();
     private readonly List<Note> notes = [];
@@ -42,7 +42,10 @@ public sealed class ChangeHistory(string root, Func<double>? clock = null)
     private int began, newest;
 
     /// <summary>Minutes of the clock that never goes back.</summary>
-    public static int Minute => (int)(Environment.TickCount64 / 60_000);
+    public static int Minute => (int)At(Environment.TickCount64);
+
+    /// <summary>The computer may have been started just now: the minutes before it are numbers above zero too.</summary>
+    internal static double At(long milliseconds) => milliseconds / 60_000d + 2 * Kept;
 
     /// <summary>Grows with every change.</summary>
     public int Version { get; private set; }

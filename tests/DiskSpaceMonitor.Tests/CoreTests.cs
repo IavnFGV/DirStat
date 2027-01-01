@@ -64,6 +64,13 @@ internal static class CoreTests
             history.Sample(used += bytes);
             if (folder != null) history.Add(folder, (int)now, (int)now, bytes);
         }
+        var start = ChangeHistory.At(0) - ChangeHistory.Kept; // The computer has been started just now, and the demo tells three hours before it.
+        var young = new ChangeHistory(@"C:\", () => start);
+        young.Sample(used);
+        start += .5;
+        young.Sample(used + 20 * MiB);
+        young.Add(@"C:\new", (int)start, (int)start, 20 * MiB, sure: false);
+        Check(start >= 0 && ChangeHistory.At(0) >= ChangeHistory.Kept && new[] { 10, 30, 60, 180 }.All(span => young.Past(span).Grown == 20 * MiB) && young.Runs().Count == 1, "a computer that has just been started");
         history.Sample(used);
         Check(history.Past(30) is { Grown: 0, Fallen: 0, Known: 29, Folders.Count: 0 } && history.Runs().Count == 0 && history.Rate == 0, "nothing has changed yet");
         Go(100 * MiB, @"C:\Users\me\Downloads");
