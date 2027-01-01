@@ -32,7 +32,7 @@ ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!import
 <ul><li><b>Отметка на карте</b> говорит, сколько и за какое время: «+234 МБ за 4 мин». Счёт начинается с первого изменения в папке.</li>
 <li><b>Гаснет сама.</b> Пока папка меняется, отметка яркая. Затихло – за 10 минут она бледнеет и пропадает, под числом видно, как давно это было. Начнёт меняться снова – счёт пойдёт с нуля.</li>
 <li><b>Остальная карта</b> бледнеет, только пока есть яркие отметки. Всё погасло – карта обычная.</li>
-<li><b>Подсолнух – то, что происходит сейчас.</b> Его корзинка – диск, семечки – занятое место. Место занимают – на него светит солнышко, и в корзинке растут семечки. Удаляют – семечки осыпаются на землю. Тихо – он просто стоит.</li>
+<li><b>Подсолнух – то, что происходит сейчас.</b> Его корзинка – диск, семечки – занятое место. Рядом всегда солнышко. Место занимают – его лучи доходят до подсолнуха, и в корзинке появляются семечки. Удаляют – семечки выпадают из своих мест в корзинке на землю. Тихо – солнышко просто светит, подсолнух стоит.</li>
 <li><b>График – последние полчаса.</b> Столбик – минута. Над землёй – сколько семечек выросло, под землёй – сколько упало. Ниже те же числа и итог.</li>
 <li><b>Внизу окна</b> тот же подсолнух, маленький, и итог за 10 минут. Виден на любой вкладке, щелчок открывает «Изменения».</li>
 <li><b>Без анимации</b> подсолнуха нет, остаётся график простыми столбиками, внизу окна – он же, маленький.</li></ul>
@@ -99,15 +99,19 @@ function live(c,time){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeig
  const v=rate(),power=Math.abs(v)<.5?0:clamp(Math.log10(Math.abs(v)+1)/3.2,.2,1),small=H<80,R=small?16:36,x=W/2+(small?4:12),ground=H-(small?4:8),top=small?25:52;
  o.sun=(o.sun||0)+((v>.5?1:0)-(o.sun||0))*Math.min(1,dt*3);o.force+=((v<-.5?power:0)-o.force)*Math.min(1,dt*5);
  const lean=-o.sun*.05+o.force*.022*Math.sin(time*11);
- if(run&&power&&time>=o.next){o.next=time+1/(2+power*7);o.seeds.push({t:time,up:v>0,a:Math.random()*2-1,slot:Math.floor(Math.random()*40),turn:Math.random()*6});}
- const grow=1.6,fall=.9,lie=1.6;o.seeds=o.seeds.filter(q=>time-q.t<(q.up?grow:fall+lie));
+const N=small?13:55,unit=.5/Math.sqrt(N)*R,held=Math.round(N*clamp((180+(T%ROUND)/ROUND*30)/256)),back=2.2,grow=1.3,fall=1,lie=1.8;
+ // Every seed has its place in the basket: it grows there, and from there it falls.
+ o.slots=o.slots||[];const place=i=>{const e=Math.sqrt((i+.5)/N),a=i*GOLD;return[x+Math.sin(a)*.5*e*R,top-Math.cos(a)*.5*e*R,a-Math.PI/2];},free=i=>!o.slots[i]||time-o.slots[i].t>(o.slots[i].up?grow+.8:back+1);
+ if(run&&power&&time>=o.next){o.next=time+1/(1.5+power*5);const can=Array.from({length:held},(_,i)=>i).filter(free),i=can[Math.floor(Math.random()*can.length)];if(i!==undefined){o.slots[i]={t:time,up:v>0};if(v<0)o.seeds.push({t:time,i,a:Math.random()*2-1,turn:Math.random()*6});}}
+ o.seeds=o.seeds.filter(q=>time-q.t<fall+lie);
  for(let i=0,at=x-(small?20:58);at<x+(small?20:59);at+=small?5:8,i++)dash(g,at,ground+(i%2)*2,i*1.9,1.1,1.4,C.muted);
- // The sun with its rays; it comes out only while something grows.
- if(o.sun>.02){const sx=small?7:20,sy=small?7:17,r=small?2.6:6,dx=x-sx,dy=top-sy,far=Math.hypot(dx,dy),ux=dx/far,uy=dy/far;g.globalAlpha=o.sun;g.fillStyle=C.sun;g.beginPath();g.arc(sx,sy,r,0,7);g.fill();for(let i=0;i<9;i++){const a=i*TAU/9+time*.25;dash(g,sx+Math.cos(a)*r*1.9,sy+Math.sin(a)*r*1.9,a,r*.3,small?1:1.6,C.sun);}
+ // The sun is always there; its rays reach the flower while something grows.
+ {const sx=small?7:20,sy=small?7:17,r=small?2.6:6,dx=x-sx,dy=top-sy,far=Math.hypot(dx,dy),ux=dx/far,uy=dy/far;g.globalAlpha=.6+.4*o.sun;g.fillStyle=C.sun;g.beginPath();g.arc(sx,sy,r,0,7);g.fill();for(let i=0;i<9;i++){const a=i*TAU/9+time*.12;dash(g,sx+Math.cos(a)*r*(1.75+.2*o.sun),sy+Math.sin(a)*r*(1.75+.2*o.sun),a,r*(.2+.14*o.sun),small?1:1.6,C.sun);}
   for(const side of[-1,0,1]){const from=r*3,to=far-R*1.02;for(let k=0;k<(small?1:3);k++){const p=((time*.55+k/3+side*.13)%1+1)%1,at=mix(from,to,p),off=side*mix(r*.8,R*.55,p);g.globalAlpha=o.sun*.55*Math.sin(Math.PI*p);if(to>from)dash(g,sx+ux*at-uy*off,sy+uy*at+ux*off,Math.atan2(uy,ux),small?1.5:3.5,small?.9:1.4,C.sun);}}g.globalAlpha=1;}
- g.save();g.translate(x,ground);g.rotate(lean);g.translate(-x,-ground);flower(g,x,ground,R,ground-top,1,null,0,clamp((180+(T%ROUND)/ROUND*30)/256));
- const N=small?13:55,unit=.5/Math.sqrt(N)*R;for(const q of o.seeds)if(q.up){const i=q.slot%(small?10:46),e=Math.sqrt((i+.5)/N),a=i*GOLD,p=(time-q.t)/grow;g.globalAlpha=p>.6?(1-p)/.4:1;const k=smooth(p/.5);dash(g,x+Math.sin(a)*.5*e*R,top-Math.cos(a)*.5*e*R,a-Math.PI/2,unit*.6*k,Math.max(.1,unit*.66*k),C.sun);}g.restore();g.globalAlpha=1;
- for(const q of o.seeds)if(!q.up){const p=(time-q.t)/fall,k=Math.min(1,p),X=x+q.a*mix(R*.32,R*1.05,Math.sqrt(k)),y=mix(top+R*.3,ground-1,k*k);g.globalAlpha=p<1?.9:.9*clamp(1-(time-q.t-fall)/lie);dash(g,X,y,k<1?q.turn+k*3:q.a,small?.5:1,small?1.1:1.8,C.seed);}g.globalAlpha=1;}
+ g.save();g.translate(x,ground);g.rotate(lean);g.translate(-x,-ground);flower(g,x,ground,R,ground-top,1,null,0,0);
+ for(let i=0;i<held;i++){const q=o.slots[i],[X,Y,a]=place(i);let k=1,ink=C.seed;if(q){const age=time-q.t;if(q.up){k=smooth(age/grow);ink=hex(C.sun,C.seed,(age-grow)/.8);}else k=smooth((age-back)/1);}
+  if(k>.02){g.fillStyle=C.seed;dash(g,X,Y,a,unit*.6*k,Math.max(.1,unit*.62*k),ink);}}g.restore();
+ for(const q of o.seeds){const p=(time-q.t)/fall,k=Math.min(1,p),[X0,Y0,a]=place(q.i),X=X0+q.a*R*.45*k,Y=mix(Y0,ground-1,k*k);g.globalAlpha=p<1?1:clamp(1-(time-q.t-fall)/lie);dash(g,X,Y,a+q.turn*k*.6,unit*.55,Math.max(.8,unit*.6),C.seed);}g.globalAlpha=1;}
 const doing=()=>{const v=rate();return Math.abs(v)<.5?'тихо':sign(v)+' в минуту';};
 function frame(){const time=performance.now()/1000;map();const low=$('low'),net10=(()=>{let v=0;for(const e of events(T))e.each.forEach((x,i)=>{if(e.from+i>T-10)v+=x;});return v;})();$('now').innerHTML=Math.abs(net10)<5?'тихо<br>10 минут':sign(net10)+'<br>за 10 мин';
  if(tab==='change'){if(!low.querySelector('canvas'))low.innerHTML='<div class="big'+(still?' still':'')+'"><div class="one"><canvas></canvas><div class="cap" style="justify-content:center"></div></div><div class="plot"><canvas></canvas><div class="cap"><span>30 мин назад</span><span>20</span><span>10</span><span>сейчас</span></div><div class="total"></div></div><div class="rows"></div></div>';const [one,row]=low.querySelectorAll('canvas');if(!still)live(one,time);low.querySelector('.cap').textContent=doing();
