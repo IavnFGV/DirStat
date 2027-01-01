@@ -87,6 +87,6 @@ dotnet run --project src/BusySunflower -- --shot снимки    # снимки 
 ./package.ps1 -Fast                                        # пробный установщик в dist
 ```
 
-Как всё устроено, откуда берутся числа и как повторить сбой – [docs/how-it-works.md](docs/how-it-works.md), движение – [docs/motion.md](docs/motion.md). Каждый push проверяет GitHub: проверки, сборка установщика, установка, обновление и удаление. Выпуск запускается вручную: Actions → Release.
+Как всё устроено, откуда берутся числа и как повторить сбой – [docs/how-it-works.md](docs/how-it-works.md), движение – [docs/motion.md](docs/motion.md). Каждый pull request один раз проверяет GitHub: проверки, сборка установщика, установка, обновление и удаление. Выпуск запускается вручную: Actions → Release.
 
 Лицензия [AGPL-3.0](LICENSE). Чужие библиотеки перечислены в [THIRD-PARTY.md](THIRD-PARTY.md).

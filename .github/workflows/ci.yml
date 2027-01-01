@@ -1,10 +1,10 @@
 name: CI
 
-# Checks every push. The release workflow runs the same checks before it publishes.
+# Checks every pull request, already merged with main, so nothing runs again on a push or after the merge.
+# The release workflow runs the whole of it once more: its installer carries another number and the key of feedback.
 on:
-  push:
-    branches: ["**"]
   pull_request:
+    paths-ignore: ["*.md", "docs/**"] # Words and pictures alone build nothing.
   # By hand: also watch the memory at rest, for example for 10 minutes.
   workflow_dispatch:
     inputs:
@@ -22,6 +22,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The part that works inside WSL.
