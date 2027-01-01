@@ -13,14 +13,14 @@ button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;cur
 #map{height:330px;margin:0 12px}#map svg{display:block;width:100%;height:100%}#map text{font-size:13px}
 .under{padding:8px 12px 4px}.under .tabs{width:max-content;max-width:100%}.under button{min-height:32px;padding:0 12px}
 #low{height:150px;padding:4px 16px;overflow:hidden}.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 20px}.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.row span:nth-child(2){color:var(--muted)}.row i{grid-column:1/3;height:5px;border-radius:2px;background:var(--came)}.row i.g{background:var(--gone)}.row b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.big{display:grid;grid-template-columns:170px minmax(0,4fr) minmax(0,4fr);gap:28px;height:100%}.big canvas{width:100%;height:116px;display:block}.one{text-align:center}.cap{white-space:nowrap;display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.big .rows{grid-template-columns:1fr;align-content:start;gap:7px}.sum{align-self:center}.sum b{display:block;font-size:40px;line-height:46px}.sum span{color:var(--muted)}
+.big{display:grid;grid-template-columns:170px minmax(0,4fr) minmax(0,4fr);gap:28px;height:100%}.big canvas{width:100%;height:116px;display:block}.one{text-align:center}.still .one{display:none}.still.big{grid-template-columns:minmax(0,6fr) minmax(0,4fr)}.big .plot canvas{height:92px}.total{display:flex;flex-wrap:wrap;gap:0 18px;font-size:14px}.total i{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px}.total b{margin-left:auto}.cap{white-space:nowrap;display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.big .rows{grid-template-columns:1fr;align-content:start;gap:7px}.sum{align-self:center}.sum b{display:block;font-size:40px;line-height:46px}.sum span{color:var(--muted)}
 .foot{border-top:1px solid var(--line);min-height:56px;padding:6px 16px;display:flex;align-items:center;gap:20px}.foot div{flex:1}.foot small{display:block;font:13px/16px Consolas,monospace;color:var(--muted)}#strip{display:flex;align-items:center;gap:10px;height:50px;padding:0 8px;flex:none}#strip canvas{width:60px;height:50px}#strip span{width:96px;text-align:left;font-size:13px;line-height:17px}
 ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!important}
 @media(max-width:700px){.big{grid-template-columns:120px 1fr}.big .rows{display:none}.foot{flex-wrap:wrap}.foot #size{display:none}#map{height:240px}}
 </style></head><body><main>
 <h1>Что меняется на диске</h1>
 <p>Одна минута здесь идёт две секунды. Числа и папки выдуманы.</p>
-<div class="tools"><div class="set"><button id="play">Пауза</button></div><div class="set" id="mood"><button value="quiet">Тихо</button><button value="work">Обычная работа</button><button value="load">Качается игра</button></div><div class="set"><button id="theme">Другая тема</button></div></div>
+<div class="tools"><div class="set"><button id="play">Пауза</button><button id="anim">Без анимации</button></div><div class="set" id="mood"><button value="quiet">Тихо</button><button value="work">Обычная работа</button><button value="load">Качается игра</button></div><div class="set"><button id="theme">Другая тема</button></div></div>
 <section class="win" aria-label="Окно программы">
 <div class="top"><div class="tabs"><button aria-pressed="true">C:</button><button>D:</button><button>WSL</button></div><button class="main">Проверить диск</button></div>
 <div id="map"></div>
@@ -32,11 +32,10 @@ ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!import
 <ul><li><b>Отметка на карте</b> говорит, сколько и за какое время: «+234 МБ за 4 мин». Счёт начинается с первого изменения в папке.</li>
 <li><b>Гаснет сама.</b> Пока папка меняется, отметка яркая. Затихло – за 10 минут она бледнеет и пропадает, под числом видно, как давно это было. Начнёт меняться снова – счёт пойдёт с нуля.</li>
 <li><b>Остальная карта</b> бледнеет, только пока есть яркие отметки. Всё погасло – карта обычная.</li>
-<li><b>Большой подсолнух – то, что происходит сейчас.</b> Его корзинка – диск: сколько занято, столько в ней и семечек. Место занимают – семечки сыплются в неё сверху. Освобождают – высыпаются на землю.</li>
-<li><b>Дрожит</b>, пока что-то меняется: чем быстрее, тем сильнее. Тихо – стоит спокойно.</li>
-<li><b>Ряд рядом – как было.</b> Подсолнух – минута, чем он выше, тем больше прибавилось.</li>
-<li><b>Внизу окна</b> тот же живой подсолнух, маленький. Виден на любой вкладке, щелчок открывает «Изменения».</li>
-<li><b>Без анимации</b> подсолнух стоит, а что происходит, сказано словами под ним.</li></ul>
+<li><b>Подсолнух – то, что происходит сейчас.</b> Его корзинка – диск, семечки – занятое место. Место занимают – на него светит солнышко, и в корзинке растут семечки. Удаляют – семечки осыпаются на землю. Тихо – он просто стоит.</li>
+<li><b>График – последние полчаса.</b> Столбик – минута. Над землёй – сколько семечек выросло, под землёй – сколько упало. Ниже те же числа и итог.</li>
+<li><b>Внизу окна</b> тот же подсолнух, маленький, и итог за 10 минут. Виден на любой вкладке, щелчок открывает «Изменения».</li>
+<li><b>Без анимации</b> подсолнуха нет, остаётся график простыми столбиками, внизу окна – он же, маленький.</li></ul>
 </main><script>{
 const DISK=/*DEMO*/[0],$=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg",GB=1024,FADE=10;
 const TAU = Math.PI * 2, GOLD = Math.PI * (3 - Math.sqrt(5)), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, p) => a + (b - a) * p, smooth = t => (t = clamp(t), t * t * (3 - 2 * t));
@@ -74,6 +73,7 @@ const rnd=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.flo
 const shares=([,a,b,all],i,t)=>{const w=[];for(let m=a;m<b;m++)w.push(.4+rnd(m,i));const sum=w.reduce((x,y)=>x+y,0);return w.map((v,k)=>all*v/sum*clamp(t-a-k));};
 const events=t=>{const out=[],r=Math.floor(t/ROUND);for(const q of[r-1,r])PLAN[mood].forEach((e,i)=>{const at=t-q*ROUND;if(at>e[1])out.push({name:e[0],from:q*ROUND+e[1],to:q*ROUND+e[2],each:shares(e,i,at)});});return out;};
 const came=(m,t)=>events(t).reduce((s,e)=>s+Math.max(0,e.each[m-e.from]||0),0)+(mood==='quiet'?0:rnd(m,9)**4*12*clamp(t-m));
+const went=(m,t)=>events(t).reduce((s,e)=>s-Math.min(0,e.each[m-e.from]||0),0)+(mood==='quiet'?0:rnd(m,5)**5*10*clamp(t-m));
 const marks=()=>{const o={};for(const e of events(T)){const v=e.each.reduce((x,y)=>x+y,0),k=1-clamp((T-e.to)/FADE);if(k>0&&Math.abs(v)>.3)o[e.name]={v,k,took:Math.max(1,Math.ceil(Math.min(T,e.to)-e.from)),ago:Math.floor(T-e.to)};}return o;};
 const when=m=>m.ago<0?'идёт сейчас':m.ago<1?'только что':m.ago+' мин назад';
 const sq=(t,x,y,w,h)=>{const o=[],q=w*h/t.reduce((a,b)=>a+b.s,0);let i=0;while(i<t.length&&w>0&&h>0){const d=Math.min(w,h);let row=0,best=1e9,j=i;while(j<t.length){const s=row+t[j].s*q,W=Math.max(d*d*t[i].s*q/(s*s),s*s/(d*d*t[j].s*q));if(j>i&&W>best)break;best=W;row=s;j++;}const e=row/d;let p=w>=h?y:x;const v=w>=h;for(;i<j;i++){const l=t[i].s*q/e;o.push(v?[t[i],x,p,e,l]:[t[i],p,y,l,e]);p+=l;}if(v){x+=e;w-=e;}else{y+=e;h-=e;}}return o;};
@@ -83,37 +83,41 @@ function map(){const m=$('map'),W=m.clientWidth,H=m.clientHeight,s=document.crea
  const put=(n,x,y,w,h,on)=>{const mine=who[n.n];on=mine?mine.k:on||0;if(!n.c){el('rect',{opacity:dim+(1-dim)*on,x:x+1,y:y+1,width:Math.max(0,w-2),height:Math.max(0,h-2),rx:3,fill:COL[theme][n.k]});return;}const t=w>74&&h>54?19:2;if(t>2)el('text',{x:x+4,y:y+14,fill:'currentColor','font-weight':600},n.n.length*8>w-8?n.n.slice(0,Math.max(1,w/8-2))+'…':n.n);sq(n.c,x+1,y+t,w-2,h-t-1).forEach(b=>put(...b,on));
   if(mine)late.push(()=>{const X=x+w/2,Y=y+t+(h-t)/2,bw=Math.min(w-6,158),o=.25+.75*mine.k,ink=o<.65?'currentColor':'#2A1800';el('rect',{x:X-bw/2,y:Y-24,width:bw,height:48,rx:10,fill:mine.v>0?'#FFC94A':'#E4DDD5',opacity:o});el('text',{x:X,y:Y-4,fill:ink,'text-anchor':'middle','font-weight':600,opacity:Math.max(.85,o),style:'font-size:15px'},`${sign(mine.v)} за ${mine.took} мин`);el('text',{x:X,y:Y+15,fill:ink,'text-anchor':'middle',opacity:Math.max(.85,o)},when(mine));});};
  sq(root.c,0,0,W,H).forEach(b=>put(...b));late.forEach(f=>f());}
-// A sunflower for every minute; the last one is growing now.
-function bed(c,n){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);g.lineCap='round';C=COLORS[theme];
- const step=W/n,R=Math.min(step*.52,H*.2,15),ground=H-5,now=Math.floor(T),f=T-now,all=[];for(let i=0;i<=n;i++){const m=now-i;all.push([m,came(m,T)]);}
- const peak=Math.max(20,...all.map(x=>x[1]));
- g.globalAlpha=.5;for(let x=3,i=0;x<W;x+=step/3,i++)dash(g,x,ground+1+(i%2)*2,i*1.9,1.2,1.6,C.muted);g.globalAlpha=1;
- all.forEach(([m,v],i)=>{const x=W-step*(still?i+.5:i+f*.999)-(still?0:step*.1);if(x<-R)return;const k=Math.sqrt(v/peak);if(k<.12){dash(g,x,ground,.9,1.6,3,C.seed);return;}
-  const r=R*(.62+.38*k),tall=r+3+k*(H-2*R-12);g.globalAlpha=clamp(x/(step*2),0,1);flower(g,x,ground,r,tall,i||still?1:.3+.7*smooth(f));g.globalAlpha=1;});}
+// Every minute: what has grown above the ground, what has fallen below it. Tiny seeds, or plain bars without animation.
+function plot(c,n){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);g.lineCap='round';C=COLORS[theme];
+ const now=Math.floor(T),all=Array.from({length:n},(_,i)=>[came(now-n+1+i,T),went(now-n+1+i,T)]),top=Math.max(20,...all.map(x=>x[0])),low=Math.max(20,...all.map(x=>x[1])),small=H<60,pad=small?3:5,room=H-2*pad-4,share=clamp(top/(top+low),.3,.7),zero=pad+room*share+2,peak=Math.max(top/(room*share),low/(room*(1-share))),step=W/n;
+ g.strokeStyle=C.muted;g.globalAlpha=.5;g.lineWidth=1;g.beginPath();g.moveTo(1,zero);g.lineTo(W-1,zero);g.stroke();g.globalAlpha=1;
+ const gone=theme==='dark'?'#A79C91':'#8C8178',gold=theme==='dark'?'#FFC94A':'#D98200';
+ all.forEach(([a,b],i)=>{const x=(i+.5)*step,draw=(v,way,k)=>{const h=v/peak;if(v<1)return;if(still){const w=step*.56;g.fillStyle=k;g.beginPath();g.roundRect(x-w/2,way>0?zero-1-Math.max(1.5,h):zero+1,w,Math.max(1.5,h),Math.min(2,w/3));g.fill();return;}
+   const cell=4,cols=3,all=Math.max(1,Math.round(h/cell*cols));for(let j=0;j<all;j++)dash(g,x+(j%cols-(cols-1)/2)*3.6+(Math.floor(j/cols)%2?.8:-.8),zero+(way>0?-1:1)*(3.5+Math.floor(j/cols)*cell),1.2+rnd(j,i)*.8,.8,1.9,k);};draw(a,1,gold);draw(b,-1,gone);});return all;}
 // What goes on just now, in megabytes a minute.
 const rate=()=>events(T).reduce((s,e)=>{const i=Math.floor(T)-e.from;return T<e.to&&i>=0&&i<e.to-e.from?s+(shares(PLAN[mood].find(p=>p[0]===e.name&&(e.from-p[1])%ROUND===0),PLAN[mood].findIndex(p=>p[0]===e.name&&(e.from-p[1])%ROUND===0),1e6)[i]||0):s;},0);
 // The live one: the basket is the disk. Seeds pour into it from above, or out of it to the ground.
 const LIVE=new WeakMap();
 function live(c,time){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);g.lineCap='round';C=COLORS[theme];
  let o=LIVE.get(c);if(!o)LIVE.set(c,o={seeds:[],last:time,next:0,force:0});const dt=Math.min(.1,time-o.last);o.last=time;
- const v=rate(),power=Math.abs(v)<.5?0:clamp(Math.log10(Math.abs(v)+1)/3.2,.15,1),small=H<80,R=small?16:37,x=W/2,ground=H-(small?4:8),top=small?24:50,basket=R*.5;
- o.force+=(power-o.force)*Math.min(1,dt*6);
- const lean=still?0:o.force*.085*Math.sin(time*21)+o.force*.03*Math.sin(time*13+1);
- if(!still&&run&&power&&time>=o.next){o.next=time+1/(3+power*13);o.seeds.push({t:time,up:v>0,a:Math.random()*2-1,b:Math.random(),turn:Math.random()*6});}
- const fall=.75,lie=2.6;o.seeds=o.seeds.filter(q=>time-q.t<(q.up?fall:fall+lie));
- for(let i=0,at=small?W/2-20:W/2-62;at<W/2+(small?21:63);at+=small?5:8,i++)dash(g,at,ground+(i%2)*2,i*1.9,1.2,1.6,C.muted);
- g.save();g.translate(x,ground);g.rotate(lean);g.translate(-x,-ground);flower(g,x,ground,R,ground-top,1,null,0,clamp((180+(T%ROUND)/ROUND*30)/256));g.restore();
- const w=small?2:4,l=small?1:2.2;for(const q of o.seeds){const p=(time-q.t)/fall;if(q.up){const e=p*p,y=mix(-6,top-basket*.2+q.b*basket*.5,e),X=x+mix(q.a*R*1.1,q.a*basket*.6,p);g.globalAlpha=p>.85?(1-p)/.15:1;dash(g,X,y,q.turn+p*5,l,w,C.sun);}
-  else{const k=Math.min(1,p),X=x+q.a*mix(basket*.7,R*1.25,Math.sqrt(k)),y=mix(top+basket*.5,ground-1,k*k);g.globalAlpha=p<1?1:clamp(1-(time-q.t-fall)/lie);dash(g,X,y,k<1?q.turn+k*5:q.a,l,w,C.seed);}g.globalAlpha=1;}}
+ const v=rate(),power=Math.abs(v)<.5?0:clamp(Math.log10(Math.abs(v)+1)/3.2,.2,1),small=H<80,R=small?16:36,x=W/2+(small?4:12),ground=H-(small?4:8),top=small?25:52;
+ o.sun=(o.sun||0)+((v>.5?1:0)-(o.sun||0))*Math.min(1,dt*3);o.force+=((v<-.5?power:0)-o.force)*Math.min(1,dt*5);
+ const lean=-o.sun*.05+o.force*.022*Math.sin(time*11);
+ if(run&&power&&time>=o.next){o.next=time+1/(2+power*7);o.seeds.push({t:time,up:v>0,a:Math.random()*2-1,slot:Math.floor(Math.random()*40),turn:Math.random()*6});}
+ const grow=1.6,fall=.9,lie=1.6;o.seeds=o.seeds.filter(q=>time-q.t<(q.up?grow:fall+lie));
+ for(let i=0,at=x-(small?20:58);at<x+(small?20:59);at+=small?5:8,i++)dash(g,at,ground+(i%2)*2,i*1.9,1.1,1.4,C.muted);
+ // The sun with its rays; it comes out only while something grows.
+ if(o.sun>.02){const sx=small?7:20,sy=small?7:17,r=small?2.6:6,dx=x-sx,dy=top-sy,far=Math.hypot(dx,dy),ux=dx/far,uy=dy/far;g.globalAlpha=o.sun;g.fillStyle=C.sun;g.beginPath();g.arc(sx,sy,r,0,7);g.fill();for(let i=0;i<9;i++){const a=i*TAU/9+time*.25;dash(g,sx+Math.cos(a)*r*1.9,sy+Math.sin(a)*r*1.9,a,r*.3,small?1:1.6,C.sun);}
+  for(const side of[-1,0,1]){const from=r*3,to=far-R*1.02;for(let k=0;k<(small?1:3);k++){const p=((time*.55+k/3+side*.13)%1+1)%1,at=mix(from,to,p),off=side*mix(r*.8,R*.55,p);g.globalAlpha=o.sun*.55*Math.sin(Math.PI*p);if(to>from)dash(g,sx+ux*at-uy*off,sy+uy*at+ux*off,Math.atan2(uy,ux),small?1.5:3.5,small?.9:1.4,C.sun);}}g.globalAlpha=1;}
+ g.save();g.translate(x,ground);g.rotate(lean);g.translate(-x,-ground);flower(g,x,ground,R,ground-top,1,null,0,clamp((180+(T%ROUND)/ROUND*30)/256));
+ const N=small?13:55,unit=.5/Math.sqrt(N)*R;for(const q of o.seeds)if(q.up){const i=q.slot%(small?10:46),e=Math.sqrt((i+.5)/N),a=i*GOLD,p=(time-q.t)/grow;g.globalAlpha=p>.6?(1-p)/.4:1;const k=smooth(p/.5);dash(g,x+Math.sin(a)*.5*e*R,top-Math.cos(a)*.5*e*R,a-Math.PI/2,unit*.6*k,Math.max(.1,unit*.66*k),C.sun);}g.restore();g.globalAlpha=1;
+ for(const q of o.seeds)if(!q.up){const p=(time-q.t)/fall,k=Math.min(1,p),X=x+q.a*mix(R*.32,R*1.05,Math.sqrt(k)),y=mix(top+R*.3,ground-1,k*k);g.globalAlpha=p<1?.9:.9*clamp(1-(time-q.t-fall)/lie);dash(g,X,y,k<1?q.turn+k*3:q.a,small?.5:1,small?1.1:1.8,C.seed);}g.globalAlpha=1;}
 const doing=()=>{const v=rate();return Math.abs(v)<.5?'тихо':sign(v)+' в минуту';};
 function frame(){const time=performance.now()/1000;map();const low=$('low'),net10=(()=>{let v=0;for(const e of events(T))e.each.forEach((x,i)=>{if(e.from+i>T-10)v+=x;});return v;})();$('now').innerHTML=Math.abs(net10)<5?'тихо<br>10 минут':sign(net10)+'<br>за 10 мин';
- if(tab==='change'){if(!low.querySelector('canvas'))low.innerHTML='<div class="big"><div class="one"><canvas></canvas><div class="cap" style="justify-content:center"></div></div><div><canvas></canvas><div class="cap"><span>30 мин назад</span><span>20</span><span>10</span><span>сейчас</span></div></div><div class="rows"></div></div>';const [one,row]=low.querySelectorAll('canvas');live(one,time);low.querySelector('.cap').textContent=doing();bed(row,30);
+ if(tab==='change'){if(!low.querySelector('canvas'))low.innerHTML='<div class="big'+(still?' still':'')+'"><div class="one"><canvas></canvas><div class="cap" style="justify-content:center"></div></div><div class="plot"><canvas></canvas><div class="cap"><span>30 мин назад</span><span>20</span><span>10</span><span>сейчас</span></div><div class="total"></div></div><div class="rows"></div></div>';const [one,row]=low.querySelectorAll('canvas');if(!still)live(one,time);low.querySelector('.cap').textContent=doing();
+  const sum=(plot(row,30)||[]).reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],[0,0]);low.querySelector('.total').innerHTML=`<span><i style="background:var(--came)"></i>выросло ${size(sum[0])}</span><span><i style="background:var(--gone)"></i>упало ${size(sum[1])}</span><b>итог ${sign(sum[0]-sum[1])}</b>`;
   const list=Object.entries(marks()).sort((a,b)=>b[1].k-a[1].k||Math.abs(b[1].v)-Math.abs(a[1].v)),most=Math.max(...list.map(x=>Math.abs(x[1].v)));
   low.querySelector('.rows').innerHTML=list.length?list.slice(0,4).map(([n,x])=>`<div class="row" style="opacity:${.45+.55*x.k}"><b>${n}</b><span>${sign(x.v)} за ${x.took} мин</span><i class="${x.v<0?'g':''}" style="width:${Math.max(1,Math.abs(x.v)/most*100)}%"></i></div>`).join(''):'<p style="color:var(--muted)">За последние 10 минут ничего не менялось.</p>';}
- live($('strip').querySelector('canvas'),time);}
-function draw(){document.documentElement.dataset.theme=theme;for(const [id,v] of [['mood',mood],['tabs',tab]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));$('play').textContent=run?'Пауза':'Дальше';
+ const mini=$('strip').querySelector('canvas');mini.style.width=still?'120px':'';if(still)plot(mini,10);else live(mini,time);}
+function draw(){document.documentElement.dataset.theme=theme;for(const [id,v] of [['mood',mood],['tabs',tab]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));$('play').textContent=run?'Пауза':'Дальше';$('anim').setAttribute('aria-pressed',still);
  if(tab!=='change')$('low').innerHTML=`<div class="rows">${root.c.slice(0,10).map(n=>`<div class="row"><b>${n.n}</b><span>${num(n.s)} ГБ</span><i style="width:${n.s/root.c[0].s*100}%"></i></div>`).join('')}</div>`;else $('low').innerHTML='';frame();}
-$('mood').onclick=e=>{if(e.target.value){mood=e.target.value;draw();}};$('tabs').onclick=e=>{if(e.target.value){tab=e.target.value;draw();}};$('strip').onclick=()=>{tab='change';draw();};$('play').onclick=()=>{run=!run;draw();};$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';draw();};
+$('mood').onclick=e=>{if(e.target.value){mood=e.target.value;draw();}};$('tabs').onclick=e=>{if(e.target.value){tab=e.target.value;draw();}};$('strip').onclick=()=>{tab='change';draw();};$('play').onclick=()=>{run=!run;draw();};$('anim').onclick=()=>{still=!still;draw();};$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';draw();};
 let was=0;const tick=t=>{const d=Math.min(.1,(t-was)/1000);if(t-was>45){was=t;if(run){const old=Math.floor(T);T+=d/2;if(!still||Math.floor(T)!==old)frame();}}requestAnimationFrame(tick);};requestAnimationFrame(tick);
 addEventListener('resize',draw);document.fonts.ready.then(draw);draw();
 }</script></body></html>
