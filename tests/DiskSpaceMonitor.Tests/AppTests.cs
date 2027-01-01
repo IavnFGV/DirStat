@@ -211,6 +211,59 @@ internal static class AppTests
         await Pictures.Settle();
     }
 
+    /// <summary>A real folder in place of a disk: the open map follows what happens in it, and the eyes lose nothing.</summary>
+    private static async Task Follows(App app, MapWindow map, DemoDisk[] usual)
+    {
+        var folder = Directory.CreateTempSubdirectory("busy-sunflower-follow-").FullName;
+        var disk = Directory.CreateDirectory(Path.Combine(folder, "disk")).FullName;
+        foreach (var (name, size) in new[] { ("one", 900_000), ("two", 600_000) })
+        {
+            Directory.CreateDirectory(Path.Combine(disk, name, "inside"));
+            File.WriteAllBytes(Path.Combine(disk, name, "inside", "film.mp4"), new byte[size]);
+            File.WriteAllBytes(Path.Combine(disk, name, "data.bin"), new byte[size / 2]);
+        }
+        var source = new WindowsMapSource(disk, folder, new AppLogger(Path.Combine(folder, "log")));
+        try
+        {
+            source.StartScan(false);
+            while (source.Running) await Task.Delay(20);
+            app.Disks = [source];
+            map.ShowDisks();
+            await map.Ready;
+            await Pictures.Settle();
+            async Task<bool> Until(Func<bool> done)
+            {
+                for (var i = 0; i < 100 && !done(); i++) { await Task.Delay(50); await map.Follow(); }
+                return done();
+            }
+            Check(Says(map, "дальше обновляется сам"), "it is said that the map follows the disk");
+            var one = map.Node!.Children.First(inside => inside.Name == "one");
+            map.Open(one);
+            var chosen = one.Children.First(inside => inside.Name == "data.bin");
+            map.Pick(chosen);
+            File.WriteAllBytes(Path.Combine(disk, "one", "new.bin"), new byte[2_000_000]);
+            Check(await Until(() => Says(map, "new.bin")) && map.Node == one && one.Children.Contains(chosen), "a new file comes by itself, the open folder stays");
+            Check(Says(map, "data.bin") && Says(map, chosen.FullPath), "and so does the chosen file");
+            map.Open(one.Children.First(inside => inside.Name == "inside"));
+            Directory.Delete(Path.Combine(disk, "one"), true);
+            Check(await Until(() => map.Node!.Parent == null) && !Says(map, "new.bin"), "the open folder is deleted: the nearest one above it opens");
+            map.ByTypes(true);
+            File.WriteAllBytes(Path.Combine(disk, "two", "picture.png"), new byte[700_000]);
+            Check(await Until(() => map.Node!.Children.Any(kind => kind.Group == FileKind.Picture)), "the map by types follows too");
+            map.ByTypes(false);
+        }
+        finally
+        {
+            app.Disks = usual;
+            map.ShowDisks();
+            map.Choose(usual[0]);
+            await Pictures.Settle();
+            source.Changes.Dispose();
+            await Task.Delay(300);
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static async Task Rights(App app)
     {
         var (disk, began, ended) = (new Asked(), DateTime.Now, new List<double>());
@@ -268,6 +321,7 @@ internal static class AppTests
         await Pictures.Settle();
         Check(map.Node!.Parent == null, "the button of the disk leads back to the whole disk");
         await Copies(app, map);
+        await Follows(app, map, disks);
         map.ByTypes(true);
         await Pictures.Settle();
         Check(map.Node!.Children[0].Group != null && map.Node.Children.All(one => one.Kind == "u" || one.IsDirectory) && Says(map, "Видео и звук"), "the map by types");

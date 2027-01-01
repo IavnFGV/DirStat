@@ -51,6 +51,11 @@ internal sealed class MapWindow : Window
     private readonly Border flash = new() { CornerRadius = new CornerRadius(7), Margin = new Thickness(-6, -2, 0, -2), Opacity = 0 }; // Behind the path that has just been copied.
     private readonly DispatcherTimer said = new() { Interval = TimeSpan.FromSeconds(Timings.Get("load-hold").Seconds) };
     private DiskTreeNode? node, pointed, chosen, kinds; // Chosen: by a click, it stays while the mouse goes elsewhere. Kinds: the open disk by types, made when it is asked for.
+    private readonly DispatcherTimer follow = new(DispatcherPriority.Background) { Interval = Breath };
+    private readonly List<(DiskTreeNode Node, Button Button, TextBlock Much, KindLine Line)> rows = [];
+    private TreeUpdate? update; // Of the open map, made with the first change.
+    private bool following, stale; // Following: the map is being read or written aside. Stale: a change has come that is not drawn yet.
+    private long drift; // Bytes that came and went in the open folder since it was drawn.
     private int turn, listed = -1; // Turn: an answer that comes too late belongs to another disk.
     private bool ending, loading, slow, broken, plain, rights; // Plain: this reading goes without the rights of the administrator, rights: with them; that has been said.
 
@@ -174,6 +179,8 @@ internal sealed class MapWindow : Window
         app.Read += Progress;
         app.Ended += Done;
         app.Again += Restart;
+        follow.Tick += (_, _) => _ = Follow();
+        follow.Start();
         Closed += (_, _) =>
         {
             app.Theme.Changed -= Repaint;
@@ -181,9 +188,10 @@ internal sealed class MapWindow : Window
             app.Read -= Progress;
             app.Ended -= Done;
             app.Again -= Restart;
+            follow.Stop();
             said.Stop();
         };
-        IsVisibleChanged += (_, _) => { if (IsVisible) Progress(); else app.TidySoon(); }; // The day may have changed: «today» is another word now.
+        IsVisibleChanged += (_, _) => { follow.IsEnabled = IsVisible; if (IsVisible) Progress(); else { _ = Keep(); app.TidySoon(); } }; // The day may have changed: «today» is another word now.
         PreviewKeyDown += Keys;
         ShowDisks();
         Reword();
@@ -407,6 +415,8 @@ internal sealed class MapWindow : Window
 
     private async Task Take(MapSource next)
     {
+        _ = Keep();
+        (update, stale, drift) = (null, false, 0);
         (disk, shot, node, kinds, broken, plain, rights) = (next, null, null, null, false, false, false);
         disks.Open(next);
         var mine = ++turn;
@@ -516,11 +526,94 @@ internal sealed class MapWindow : Window
         else
         {
             (shot, node, kinds, broken, loading) = (tree, tree.Tree, null, false, false);
+            (update, stale, drift) = (null, false, 0);
             view.Finish(node!, tree.ReadOrder);
         }
         Where();
         Progress();
         List();
+    }
+
+    // ---------------------------------------------------------------- what changes meanwhile
+    private static readonly TimeSpan Breath = TimeSpan.FromSeconds(2);
+
+    /// <summary>Brings the open map up to date, if something has changed on its disk. Only the changed folders are read, and not in the thread of the window.</summary>
+    internal async Task Follow()
+    {
+        if (following || shot is not { } mine || disk is not { Changes: { } changes } from || from.Running || loading || WindowState == WindowState.Minimized || view.Moving(Animations.Now)) return;
+        if (!changes.Any) { if (stale && !list.IsKeyboardFocusWithin && !list.IsMouseOver) Redraw(); return; }
+        var work = update ??= new(mine);
+        var news = changes.Take();
+        var since = System.Diagnostics.Stopwatch.GetTimestamp();
+        following = true;
+        try
+        {
+            await Task.Run(() => work.Read(news));
+            if (shot != mine || from.Running) { changes.Return(news); return; }
+            Renew(work);
+        }
+        catch (Exception error) { app.Services.Log("map_follow", error); } // The old map stays, and a scan makes it right.
+        finally
+        {
+            following = false;
+            // A disk with much going on is looked at less often: no more than a twentieth of one core goes there.
+            var spent = System.Diagnostics.Stopwatch.GetElapsedTime(since) * 20;
+            follow.Interval = spent > Breath ? spent : Breath;
+        }
+    }
+
+    private void Renew(TreeUpdate work)
+    {
+        var moved = work.Apply();
+        if (moved.Count == 0) return;
+        var byTypes = kinds != null && types.IsChecked == true;
+        if (kinds != null)
+        {
+            kinds = null; // Made anew out of the folders, so its blocks are other ones.
+            if (byTypes) { node = Same(Root!, node!); chosen = null; view.Mark(null); pointed = null; }
+        }
+        else if (!work.On(node!))
+        {
+            // The open folder is gone: the nearest one above it that is still there.
+            while (!work.On(node!)) node = node!.Parent!;
+            drift = long.MaxValue;
+        }
+        if (chosen != null && !Here(chosen)) { chosen = null; view.Mark(null); }
+        if (pointed != null && !Here(pointed)) pointed = null;
+        if (drift < long.MaxValue) drift += moved.Where(one => byTypes || one.Folder.PathFromRoot().Contains(node!)).Sum(one => one.Moved);
+        stale = true;
+        // A log that grows by a few bytes moves nothing that can be seen.
+        if (drift > node!.Size / 2000) Redraw();
+        Progress();
+
+        bool Here(DiskTreeNode one) => work.On(one.Kind == "o" ? one.Parent! : one);
+    }
+
+    private static DiskTreeNode Same(DiskTreeNode root, DiskTreeNode was)
+    {
+        foreach (var step in was.PathFromRoot().Skip(1))
+        {
+            if (root.Children.Find(one => one.Group == step.Group && one.Name == step.Name && one.IsDirectory) is not { } next) break;
+            root = next;
+        }
+        return root;
+    }
+
+    private void Redraw()
+    {
+        (stale, drift) = (false, 0);
+        view.Refresh(node!, Order(node!));
+        Where();
+        Relist();
+    }
+
+    /// <summary>The map goes out of sight: what it has learnt is written to its file.</summary>
+    private async Task Keep()
+    {
+        if (following || shot is not { } mine || disk is not { Changes.Unsaved: true } from) return;
+        following = true;
+        try { await Task.Run(() => from.Keep(mine)); }
+        finally { following = false; }
     }
 
     // ---------------------------------------------------------------- the folders
@@ -677,7 +770,7 @@ internal sealed class MapWindow : Window
         full.Text = at.FullPath;
         var files = at.IsDirectory || at.Kind == "o" ? Speech.Text("files", Phrase.Number(at.Files)) : "";
         size.Text = files == "" ? Units.Bytes(at.Size) : Speech.Text("map.size-files", Units.Bytes(at.Size), files);
-        if (at.Parent == null && disk!.Reading is { Stage: ScanStage.Read } known) size.Text = Speech.Text("map.size-files", size.Text, known.Text);
+        if (at.Parent == null && disk!.Reading is { Stage: ScanStage.Read } known) size.Text = Speech.Text("map.size-files", size.Text, disk.Changes?.Complete == true ? Speech.Text("map.follows", known.Text) : known.Text);
     }
 
     /// <summary>What is inside, by folders or by types. While a disk is being read, its folders get their weight one after another and stay in their places.</summary>
@@ -686,6 +779,7 @@ internal sealed class MapWindow : Window
         if (list == null || scroll == null) return;
         var reading = disk?.Running == true;
         types.IsEnabled = !reading;
+        rows.Clear();
         list.Children.Clear();
         listed = -1;
         if (reading)
@@ -702,6 +796,21 @@ internal sealed class MapWindow : Window
         }
         if (node == null) return;
         foreach (var one in node.Children.Take(MostRows)) Row(one.DisplayName, Units.Bytes(one.Size), FileKinds.Sums(one), node.Children[0].Size, one);
+    }
+
+    /// <summary>The same lines get other numbers where they are, and only another order brings new ones: not under the mouse or the keyboard.</summary>
+    private void Relist()
+    {
+        if (node == null) return;
+        if (rows.Count > 0 && rows.Select(row => row.Node).SequenceEqual(node.Children.Take(MostRows)))
+            foreach (var (one, button, much, line) in rows)
+            {
+                much.Text = Units.Bytes(one.Size);
+                AutomationProperties.SetName(button, $"{one.DisplayName}, {much.Text}");
+                line.Show(FileKinds.Sums(one), node.Children[0].Size, colours);
+            }
+        else if (list.IsMouseOver || list.IsKeyboardFocusWithin) stale = true;
+        else List();
     }
 
     private Button Row(string words, string weight, long[]? sums, long most, DiskTreeNode? at)
@@ -729,6 +838,7 @@ internal sealed class MapWindow : Window
             if (at.Children.Count == 0 && !app.IsWsl(at)) button.Cursor = Cursors.Arrow;
         }
         else button.Cursor = Cursors.Arrow;
+        if (at != null) rows.Add((at, button, much, line));
         list.Children.Add(button);
         return button;
     }

@@ -243,14 +243,13 @@ public static class WindowsTreeScanner
                         available.Release();
                         continue;
                     }
-                    if (((int)entry.Attributes & (RecallOnOpen | RecallOnDataAccess)) != 0 || (entry.Attributes & FileAttributes.Offline) != 0)
+                    if (Weigh(entry) is not { } file)
                     {
                         cloudCount++; cloudSize += entry.Length; // OneDrive placeholder: not on this disk
                         continue;
                     }
-                    var size = reparse ? 0 : entry.Allocated;
+                    var (size, type) = file;
                     if (size > 0 && links?.Add(entry.Id) == false) { duplicate += size; continue; }
-                    var type = reparse ? FileTypes.NotFile : FileTypes.Extension(entry.Name);
                     kinds[(int)FileKinds.OfType(type)] += size;
                     TreeAccumulator.AddFile(tally, dir, entry.Name, size, type);
                 }
@@ -293,6 +292,11 @@ public static class WindowsTreeScanner
         snapshot.Elevated = IsElevated();
         return snapshot;
     }
+
+    /// <summary>What a file takes on the disk and its type, or null for a file that is only in the cloud.</summary>
+    internal static (long Size, string Type)? Weigh(DirectoryReader.Entry entry) =>
+        ((int)entry.Attributes & (RecallOnOpen | RecallOnDataAccess)) != 0 || (entry.Attributes & FileAttributes.Offline) != 0 ? null
+        : (entry.Attributes & FileAttributes.ReparsePoint) != 0 ? (0, FileTypes.NotFile) : (entry.Allocated, FileTypes.Extension(entry.Name));
 
     private const int PartNodesHint = 20000; // A finished folder is only drawn, so it is coarser than the whole tree.
 

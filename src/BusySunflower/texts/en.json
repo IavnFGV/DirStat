@@ -56,6 +56,7 @@
   "map.empty-more": "Press “Check the disk”. It usually takes a couple of minutes.",
   "map.failed": "The disk could not be checked",
   "map.failed-old": "The check has failed, this is the earlier map. {0}",
+  "map.follows": "{0}, kept up to date",
   "map.folders": "By folder",
   "map.hidden": "Some folders are closed to an ordinary user, {0} not seen.",
   "map.inside-wsl": "Inside WSL: {0}",

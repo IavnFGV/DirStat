@@ -136,6 +136,19 @@ internal sealed class MapView : FrameworkElement
         Settled?.Invoke();
     }
 
+    /// <summary>The same folder has other files in it: the blocks are drawn anew where they stand now, without motion.</summary>
+    internal void Refresh(DiskTreeNode next, IReadOnlyList<string>? order)
+    {
+        if (scene != Scene.Map || ActualWidth < 1) return;
+        (node, this.order, zoom) = (next, order, null);
+        map = MapLayout.Of(next, Bounds, LeastArea, order);
+        DrawMap();
+        Calm();
+        // Another block may lie under the mouse now.
+        if (IsMouseOver) { hovered = Under(Mouse.GetPosition(this)); Hovered?.Invoke(hovered); }
+        Frame();
+    }
+
     private static bool Inside(DiskTreeNode node, DiskTreeNode folder)
     {
         for (var one = node; one != null; one = one.Parent) if (one == folder) return true;
