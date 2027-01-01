@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подсолнух: что меняется на диске</title>
-<meta name="claude:search" content="Живой макет: как показать в окне программы, что меняется на диске. Четыре варианта: линия занятого места, грядка подсолнухов, слова со списком папок и отметки прямо на карте. Тёмная и светлая тема.">
+<meta name="claude:search" content="Живой макет: как показать в окне программы, что меняется на диске. Изменившиеся папки подсвечены на карте и со временем гаснут, внизу каждую минуту вырастает подсолнух. Время ускорено. Тёмная и светлая тема.">
 <style>
 @font-face{font-family:Onest;src:url(/*FONT*/);font-weight:100 900}
 :root{color-scheme:light;--bg:#FBFAF8;--raised:#fff;--ink:#171513;--muted:#635D57;--line:#17151322;--accent:#8A5200;--on:#fff;--desk:#E9DFCB;--seed:#C9BBAA;--came:#D98200;--gone:#8C8178}
@@ -13,14 +13,14 @@ button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;cur
 #map{height:330px;margin:0 12px}#map svg{display:block;width:100%;height:100%}#map text{font-size:13px}
 .under{padding:8px 12px 4px}.under .tabs{width:max-content;max-width:100%}.under button{min-height:32px;padding:0 12px}
 #low{height:150px;padding:4px 16px;overflow:hidden}.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 20px}.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.row span:nth-child(2){color:var(--muted)}.row i{grid-column:1/3;height:5px;border-radius:2px;background:var(--came)}.row i.g{background:var(--gone)}.row b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.big{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;height:100%}.big canvas{width:100%;height:112px;display:block}.cap{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.big .rows{grid-template-columns:1fr;align-content:start;gap:7px}.sum{align-self:center}.sum b{display:block;font-size:40px;line-height:46px}.sum span{color:var(--muted)}
-.foot{border-top:1px solid var(--line);min-height:56px;padding:6px 16px;display:flex;align-items:center;gap:20px}.foot div{flex:1}.foot small{display:block;font:13px/16px Consolas,monospace;color:var(--muted)}#strip{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;flex:none}#strip canvas{width:190px;height:38px}#strip span{width:96px;text-align:left;font-size:13px;line-height:17px}
+.big{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;height:100%}.big canvas{width:100%;height:116px;display:block}.cap{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.big .rows{grid-template-columns:1fr;align-content:start;gap:7px}.sum{align-self:center}.sum b{display:block;font-size:40px;line-height:46px}.sum span{color:var(--muted)}
+.foot{border-top:1px solid var(--line);min-height:56px;padding:6px 16px;display:flex;align-items:center;gap:20px}.foot div{flex:1}.foot small{display:block;font:13px/16px Consolas,monospace;color:var(--muted)}#strip{display:flex;align-items:center;gap:10px;height:50px;padding:0 8px;flex:none}#strip canvas{width:210px;height:44px}#strip span{width:96px;text-align:left;font-size:13px;line-height:17px}
 ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!important}
 @media(max-width:700px){.big{grid-template-columns:1fr}.big .rows{display:none}.foot{flex-wrap:wrap}.foot #size{display:none}#map{height:240px}}
 </style></head><body><main>
 <h1>Что меняется на диске</h1>
-<p id="about"></p>
-<div class="tools"><div class="set" id="kind"><button value="line">1. Линия</button><button value="bed">2. Грядка</button><button value="words">3. Словами</button><button value="map">4. На карте</button></div><div class="set" id="mood"><button value="quiet">Тихо</button><button value="work">Обычная работа</button><button value="load">Качается игра</button></div><div class="set"><button id="theme">Другая тема</button></div></div>
+<p>Одна минута здесь идёт две секунды. Числа и папки выдуманы.</p>
+<div class="tools"><div class="set"><button id="play">Пауза</button></div><div class="set" id="mood"><button value="quiet">Тихо</button><button value="work">Обычная работа</button><button value="load">Качается игра</button></div><div class="set"><button id="theme">Другая тема</button></div></div>
 <section class="win" aria-label="Окно программы">
 <div class="top"><div class="tabs"><button aria-pressed="true">C:</button><button>D:</button><button>WSL</button></div><button class="main">Проверить диск</button></div>
 <div id="map"></div>
@@ -29,48 +29,73 @@ ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!import
 <div class="foot"><div><b>C:</b><small>C:\</small></div><button id="strip" title="Последние полчаса"><canvas></canvas><span id="now"></span></button><span id="size">217 ГБ</span></div>
 </section>
 <h2>Как это ведёт себя</h2>
-<ul><li><b>Линия.</b> Сколько занято на диске. Идёт вверх – место уходит, вниз – освободилось. Читается как любой график.</li>
-<li><b>Грядка.</b> Подсолнух – три минуты. Чем больше прибавилось, тем он выше. Тихо – в земле семечко. Сколько освободилось, сказано словами.</li>
-<li><b>Словами.</b> Графика нет: итог за полчаса и папки, из-за которых он такой.</li>
-<li><b>На карте.</b> Папки, где что-то изменилось, остаются яркими, на них написано сколько. Остальное бледнеет, пока открыта вкладка.</li>
-<li>Список папок справа есть в первых трёх вариантах. У WSL и внешних дисков изменений не видно: за ними программа не следит.</li></ul>
+<ul><li><b>Отметка на карте</b> говорит, сколько и за какое время: «+234 МБ за 4 мин». Счёт начинается с первого изменения в папке.</li>
+<li><b>Гаснет сама.</b> Пока папка меняется, отметка яркая. Затихло – за 10 минут она бледнеет и пропадает, под числом видно, как давно это было. Начнёт меняться снова – счёт пойдёт с нуля.</li>
+<li><b>Остальная карта</b> бледнеет, только пока есть яркие отметки. Всё погасло – карта обычная.</li>
+<li><b>Подсолнух – одна минута.</b> Последний растёт прямо сейчас, через минуту рядом всходит следующий. Чем он выше, тем больше прибавилось. Тихая минута – семечко в земле.</li>
+<li><b>Внизу окна</b> те же подсолнухи за последние 10 минут, видны на любой вкладке.</li>
+<li><b>Без анимации</b> подсолнух сразу стоит готовым, отметки бледнеют раз в минуту.</li></ul>
 </main><script>{
-const DISK=/*DEMO*/[0],$=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',GB=1024,N=30;
+const DISK=/*DEMO*/[0],$=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg",GB=1024,FADE=10;
+const TAU = Math.PI * 2, GOLD = Math.PI * (3 - Math.sqrt(5)), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, p) => a + (b - a) * p, smooth = t => (t = clamp(t), t * t * (3 - 2 * t));
+const COLORS = { light: { first: '#EBA400', second: '#D95F02', seed: '#5B2F12', sun: '#F5A800', muted: '#635D57' }, dark: { first: '#FFD23D', second: '#FF8A2B', seed: '#F0CFA0', sun: '#FFD45C', muted: '#B3ABA3' } };
+let C = COLORS.light, theme = 'light', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hex = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), clamp(p))).toString(16).padStart(2, '0')).join('');
+const line = (g, p, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(...p[0]); g.quadraticCurveTo(...p[1], ...p[2]); g.stroke(); };
+const dash = (g, x, y, a, half, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x - Math.cos(a) * half, y - Math.sin(a) * half); g.lineTo(x + Math.cos(a) * half, y + Math.sin(a) * half); g.stroke(); };
+const petalInk = a => hex(C.first, C.second, .5 + .5 * Math.sin(a - .7));
+// The first part of a curve, up to t: it grows and what has grown stays.
+const part = ([a, b, c], t) => { const m = (p, q) => [mix(p[0], q[0], t), mix(p[1], q[1], t)], ab = m(a, b); return [a, ab, m(ab, m(b, c))]; };
+
+/* One sunflower. grow 0..1: stem, leaves, petals one after another, seeds from the rim to the middle. moment 0..1: the round while the program opens. */
+function flower(g, x, ground, R, height, grow, moment = null, late = 0) {
+  const big = R > 25, wave = moment === null ? 0 : Math.sin(TAU * moment), top = ground - height, stem = smooth(grow / .28);
+  if (stem > 0) { const n = big ? 4 : 2; for (let i = 0; i < n; i++) { const u = (i / (n - 1) * 2 - 1) * R * (big ? .035 : .05); line(g, part([[x + u * 1.5, ground], [x + u, mix(ground, top, .5)], [x + u * .7, top + R * .5]], stem), Math.max(.8, R * .022), C.second); } }
+  for (const s of [-1, 1]) { const k = smooth((grow - (s < 0 ? .14 : .2)) / .16); if (k <= 0) continue; const fy = mix(ground, top + R, s < 0 ? .3 : .52), tx = x + s * R * .72, ty = fy - R * .26, dx = tx - x, dy = ty - fy, at = (t, u) => [x + dx * t - dy * u, fy + dy * t + dx * u], n = big ? 5 : 3;
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * 2 - 1, far = Math.abs(u) ** 1.5; line(g, part([at(.1 + .1 * far, u * .1), at(.5, u * .42), at(1 - .24 * far, u * .12)], k), Math.max(.8, R * .026), C.second); } }
+  const n = big ? 14 : 12, veins = big ? 5 : 3, w = Math.max(.7, clamp((big ? .125 : .16) / veins, .012, .07) * R), turn = wave * .05;
+  const spot = (a, r) => { a += turn * r + (moment === null ? 0 : .05 * Math.sin(a * 2) * wave * r); return [x + Math.sin(a) * r * R, top - Math.cos(a) * r * R]; };
+  for (let i = 0; i < n; i++) { const a = i * TAU / n, k = smooth((grow - .3 - .6 * i / n) / .1); if (k <= 0) continue;
+    for (let j = 0; j < veins; j++) { const u = j / (veins - 1) * 2 - 1, far = Math.abs(u) ** 1.5, r0 = .59 + .04 * far, r1 = 1 - .2 * far, wide = .78 * Math.PI / n; line(g, part([spot(a + u * wide * .66, r0), spot(a + u * wide * 1.25, .8), spot(a + u * wide * .62, r1)], k), w, petalInk(a)); }
+    if (big) { const b = a + TAU / n / 2; line(g, part([spot(b, .74), spot(b, .83), spot(b, .92)], k), w, petalInk(b)); } }
+  const N = big ? 55 : 13, step = .5 / Math.sqrt(N) * R;
+  for (let i = 0; i < N; i++) { const q = Math.sqrt((i + .5) / N), k = smooth((grow - .26 - .3 * (1 - q)) / .12); if (k <= 0) continue; const a = i * GOLD, lit = moment === null ? 0 : Math.exp(-(((moment * 1.6 - .3 - late - (1 - q)) / .16) ** 2)) * Math.sin(Math.PI * moment); dash(g, x + Math.sin(a) * .5 * q * R, top - Math.cos(a) * .5 * q * R, a - Math.PI / 2, step * .6 * k, step * .62 * k, hex(C.seed, C.sun, lit)); } }
 const COL={light:['#2E79D9','#D5591C','#0B8A6A','#B98200','#D64583','#3D9A2A','#8B847C'],dark:['#3B8EF0','#EA6A24','#0AAE8A','#D69A12','#EE5A99','#1EB02E','#7B746C']};
-let kind='line',mood='work',tab='change',theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
 const make=(a,k)=>{const [n,...r]=a;if(r.length===2&&typeof r[1]==='number')return{n:n+(r[0]==='?'?'':r[0]),s:r[1],k:/mp|mk|mov/.test(r[0])?0:/exe|dll/.test(r[0])?1:/gguf|bin|db|iso|vhdx|sys/.test(r[0])?2:/pak/.test(r[0])?3:/jpg|png|cr3/.test(r[0])?4:/js|txt|py|log/.test(r[0])?5:6};
  const c=[];r.forEach(x=>{if(Array.isArray(x))c.push(make(x));else{let s=x.size;for(let i=1;i<=x.many;i++,s*=x.less)c.push(make([x.name+i,x.type,s]));}});c.sort((p,q)=>q.s-p.s);return{n,c,s:c.reduce((p,q)=>p+q.s,0)};};
-const root=make(DISK),num=v=>v.toLocaleString('ru',{maximumFractionDigits:v<10||v%1&&v>200&&v<220?1:0}),size=m=>m>=GB?num(m/GB)+' ГБ':num(m)+' МБ';
-// Megabytes in a minute: came, went.
-const rnd=s=>()=>(s=s*16807%2147483647)/2147483647,DATA={};
-{const r=rnd(7);DATA.quiet=Array.from({length:N},()=>[r()**4*3,r()**5*2]);DATA.work=Array.from({length:N},(_,i)=>[r()**3*90+(i===11?420:i===12?260:0),r()**4*60+(i===19?510:0)]);DATA.load=Array.from({length:N},(_,i)=>[i<9?r()**3*60:1500+r()*700,r()**4*50]);}
-const WHO={quiet:[['Windows',3.1],['Загрузки',1.2]],work:[['Среда',412],['Загрузки',234],['Снимки',-508]],load:[['Загрузки',39400],['Редактор',122],['Снимки',-210]]};
-const ABOUT={line:'Одна линия: сколько занято на диске за последние полчаса.',bed:'Грядка: чем выше подсолнух, тем больше прибавилось за эти три минуты.',words:'Без графика: сколько прибавилось за полчаса и какие папки в этом виноваты.',map:'Прямо на карте: яркое менялось, бледное – нет.'};
-const sign=v=>(v>0?'+':'−')+size(Math.abs(v));
+const root=make(DISK),num=v=>v.toLocaleString('ru',{maximumFractionDigits:v<10?1:0}),size=m=>m>=GB?num(m/GB)+' ГБ':num(m)+' МБ',sign=v=>(v>0?'+':'−')+size(Math.abs(v));
+// Folder, first minute, last minute, megabytes. After a round of 40 minutes it begins again.
+const ROUND=40,PLAN={quiet:[['Windows',6,8,3],['Загрузки',24,25,2]],work:[['Загрузки',2,6,234],['Среда',9,12,412],['Снимки',18,19,-508],['Среда',26,31,190],['Загрузки',34,35,96]],load:[['Загрузки',1,34,39400],['Редактор',8,11,122],['Снимки',20,21,-210]]};
+let mood='work',tab='change',T=53.2,run=true;theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+const rnd=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v);};
+// What one change of a folder brought by the moment t: it goes unevenly, minute by minute.
+const shares=([,a,b,all],i,t)=>{const w=[];for(let m=a;m<b;m++)w.push(.4+rnd(m,i));const sum=w.reduce((x,y)=>x+y,0);return w.map((v,k)=>all*v/sum*clamp(t-a-k));};
+const events=t=>{const out=[],r=Math.floor(t/ROUND);for(const q of[r-1,r])PLAN[mood].forEach((e,i)=>{const at=t-q*ROUND;if(at>e[1])out.push({name:e[0],from:q*ROUND+e[1],to:q*ROUND+e[2],each:shares(e,i,at)});});return out;};
+const came=(m,t)=>events(t).reduce((s,e)=>s+Math.max(0,e.each[m-e.from]||0),0)+(mood==='quiet'?0:rnd(m,9)**4*12*clamp(t-m));
+const marks=()=>{const o={};for(const e of events(T)){const v=e.each.reduce((x,y)=>x+y,0),k=1-clamp((T-e.to)/FADE);if(k>0&&Math.abs(v)>.3)o[e.name]={v,k,took:Math.max(1,Math.ceil(Math.min(T,e.to)-e.from)),ago:Math.floor(T-e.to)};}return o;};
+const when=m=>m.ago<0?'идёт сейчас':m.ago<1?'только что':m.ago+' мин назад';
 const sq=(t,x,y,w,h)=>{const o=[],q=w*h/t.reduce((a,b)=>a+b.s,0);let i=0;while(i<t.length&&w>0&&h>0){const d=Math.min(w,h);let row=0,best=1e9,j=i;while(j<t.length){const s=row+t[j].s*q,W=Math.max(d*d*t[i].s*q/(s*s),s*s/(d*d*t[j].s*q));if(j>i&&W>best)break;best=W;row=s;j++;}const e=row/d;let p=w>=h?y:x;const v=w>=h;for(;i<j;i++){const l=t[i].s*q/e;o.push(v?[t[i],x,p,e,l]:[t[i],p,y,l,e]);p+=l;}if(v){x+=e;w-=e;}else{y+=e;h-=e;}}return o;};
-function map(){const m=$('map'),W=m.clientWidth,H=m.clientHeight,s=document.createElementNS(NS,'svg');m.replaceChildren(s);const el=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;s.append(e);};
- const hot=kind==='map'&&tab==='change',who=Object.fromEntries(WHO[mood]);const put=(n,x,y,w,h,on)=>{const mine=hot&&who[n.n]!==undefined;on=on||mine;if(!n.c){el('rect',{opacity:hot&&!on?.22:1,x:x+1,y:y+1,width:Math.max(0,w-2),height:Math.max(0,h-2),rx:3,fill:COL[theme][n.k]});return;}const t=w>74&&h>54?19:2;if(t>2)el('text',{x:x+4,y:y+14,fill:'currentColor','font-weight':600},n.n.length*8>w-8?n.n.slice(0,Math.max(1,w/8-2))+'…':n.n);sq(n.c,x+1,y+t,w-2,h-t-1).forEach(b=>put(...b,on));if(mine){const v=sign(who[n.n]),W=v.length*9+18,X=x+w/2-W/2,Y=y+t+(h-t)/2-15;el('rect',{x:X,y:Y,width:W,height:30,rx:9,fill:who[n.n]>0?'#FFC94A':'#E4DDD5'});el('text',{x:X+W/2,y:Y+20,fill:'#2A1800','text-anchor':'middle','font-weight':600,style:'font-size:15px'},v);}};sq(root.c,0,0,W,H).forEach(b=>put(...b));}
-const pen=c=>{const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*d;c.height=H*d;const g=c.getContext('2d'),css=getComputedStyle(document.documentElement);g.scale(d,d);g.lineCap=g.lineJoin='round';return[g,W,H,n=>css.getPropertyValue(n).trim()];};
-// How much is taken, in one line.
-function line(c,small){if(!c.clientWidth)return;const [g,W,H,col]=pen(c),t=[0];DATA[mood].forEach(([a,b])=>t.push(t.at(-1)+a-b));const lo=Math.min(...t),hi=Math.max(...t),span=Math.max(200,hi-lo),mid=(hi+lo)/2,pad=small?4:10,X=i=>3+i*(W-8)/N,Y=v=>H/2-(v-mid)/span*(H-2*pad);
- const go=()=>{g.moveTo(X(0),Y(t[0]));for(let i=1;i<=N;i++){const m=(X(i-1)+X(i))/2;g.bezierCurveTo(m,Y(t[i-1]),m,Y(t[i]),X(i),Y(t[i]));}};
- g.beginPath();go();g.lineTo(X(N),H);g.lineTo(X(0),H);g.closePath();g.globalAlpha=.16;g.fillStyle=col('--came');g.fill();g.globalAlpha=1;g.beginPath();go();g.strokeStyle=col('--came');g.lineWidth=small?2:3;g.stroke();g.beginPath();g.arc(X(N),Y(t[N]),small?3:5,0,7);g.fillStyle=col('--came');g.fill();}
-// Sunflowers in a row: the taller, the more has come.
-function bed(c,small){if(!c.clientWidth)return;const [g,W,H,col]=pen(c),n=10,sum=Array.from({length:n},(_,i)=>DATA[mood].slice(i*3,i*3+3).reduce((a,b)=>a+b[0],0)),peak=Math.max(100,...sum),R=small?5:13,ground=H-(small?3:5);
- g.strokeStyle=col('--seed');g.lineWidth=small?1:1.5;g.beginPath();g.moveTo(2,ground);g.lineTo(W-2,ground);g.stroke();
- sum.forEach((v,i)=>{const x=(i+.5)*W/n,k=v/peak;if(k<.04){g.fillStyle=col('--gone');g.beginPath();g.ellipse(x,ground-1,small?1.5:3,small?1:2,0,0,7);g.fill();return;}
-  const r=R*(.65+.35*k),top=ground-r-2-k*(H-2*R-(small?5:9));g.strokeStyle='#5E9A3A';g.lineWidth=small?1.3:3;g.beginPath();g.moveTo(x,ground);g.lineTo(x,top);g.stroke();
-  if(!small&&ground-top>34){g.fillStyle='#5E9A3A';for(const s of[-1,1]){g.beginPath();g.ellipse(x+s*7,(ground+top+r)/2+s*3,7,3,-s*.5,0,7);g.fill();}}
-  g.fillStyle=col('--came');for(let p=0;p<12;p++){const a=p*Math.PI/6;g.beginPath();g.ellipse(x+Math.cos(a)*r*.68,top+Math.sin(a)*r*.68,r*.36,r*.17,a,0,7);g.fill();}g.fillStyle='#5B2F12';g.beginPath();g.arc(x,top,r*.45,0,7);g.fill();});}
-function draw(){document.documentElement.dataset.theme=theme;for(const [id,v] of [['kind',kind],['mood',mood],['tabs',tab]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));
- $('about').textContent=ABOUT[kind]+' Числа и папки выдуманы.';map();
- const t=DATA[mood].reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],[0,0]),net=t[0]-t[1],calm=t[0]<40&&t[1]<40;$('now').innerHTML=calm?'тихо':sign(net)+'<br>за полчаса';const mini=$('strip').querySelector('canvas');mini.hidden=kind==='words'||kind==='map';
- const low=$('low');if(tab==='change'){const most=Math.max(...WHO[mood].map(x=>Math.abs(x[1]))),rows=`<div class="rows">${WHO[mood].map(([n,v])=>`<div class="row"><b>${n}</b><span>${sign(v)}</span><i class="${v<0?'g':''}" style="width:${Math.max(1,Math.abs(v)/most*100)}%"></i></div>`).join('')}</div>`,
-   said=`<div class="sum"><b>${calm?'Почти тихо':sign(net)}</b><span>за полчаса: прибавилось ${size(t[0])}, освободилось ${size(t[1])}</span></div>`;
-  low.innerHTML=`<div class="big">${kind==='line'||kind==='bed'?`<div><canvas></canvas><div class="cap"><span>полчаса назад</span><span>${kind==='line'?`было ${num(217-net/GB)} ГБ, стало 217 ГБ`:`прибавилось ${size(t[0])}, освободилось ${size(t[1])}`}</span><span>сейчас</span></div></div>`:said}${rows}</div>`;const c=low.querySelector('canvas');if(c)(kind==='line'?line:bed)(c);}
- else low.innerHTML=`<div class="rows">${root.c.slice(0,10).map(n=>`<div class="row"><b>${n.n}</b><span>${num(n.s)} ГБ</span><i style="width:${n.s/root.c[0].s*100}%"></i></div>`).join('')}</div>`;
- if(kind==='line')line(mini,true);if(kind==='bed')bed(mini,true);}
-$('kind').onclick=e=>{if(e.target.value){kind=e.target.value;tab='change';draw();}};$('mood').onclick=e=>{if(e.target.value){mood=e.target.value;draw();}};$('tabs').onclick=e=>{if(e.target.value){tab=e.target.value;draw();}};
-$('strip').onclick=()=>{tab='change';draw();};$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';draw();};
+
+function map(){const m=$('map'),W=m.clientWidth,H=m.clientHeight,s=document.createElementNS(NS,'svg'),late=[];m.replaceChildren(s);const el=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;s.append(e);};
+ const who=tab==='change'?marks():{},dim=1-.75*Math.max(0,...Object.values(who).map(x=>x.k));
+ const put=(n,x,y,w,h,on)=>{const mine=who[n.n];on=mine?mine.k:on||0;if(!n.c){el('rect',{opacity:dim+(1-dim)*on,x:x+1,y:y+1,width:Math.max(0,w-2),height:Math.max(0,h-2),rx:3,fill:COL[theme][n.k]});return;}const t=w>74&&h>54?19:2;if(t>2)el('text',{x:x+4,y:y+14,fill:'currentColor','font-weight':600},n.n.length*8>w-8?n.n.slice(0,Math.max(1,w/8-2))+'…':n.n);sq(n.c,x+1,y+t,w-2,h-t-1).forEach(b=>put(...b,on));
+  if(mine)late.push(()=>{const X=x+w/2,Y=y+t+(h-t)/2,bw=Math.min(w-6,158),o=.25+.75*mine.k,ink=o<.65?'currentColor':'#2A1800';el('rect',{x:X-bw/2,y:Y-24,width:bw,height:48,rx:10,fill:mine.v>0?'#FFC94A':'#E4DDD5',opacity:o});el('text',{x:X,y:Y-4,fill:ink,'text-anchor':'middle','font-weight':600,opacity:Math.max(.85,o),style:'font-size:15px'},`${sign(mine.v)} за ${mine.took} мин`);el('text',{x:X,y:Y+15,fill:ink,'text-anchor':'middle',opacity:Math.max(.85,o)},when(mine));});};
+ sq(root.c,0,0,W,H).forEach(b=>put(...b));late.forEach(f=>f());}
+// A sunflower for every minute; the last one is growing now.
+function bed(c,n){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;const g=c.getContext('2d');g.scale(d,d);g.lineCap='round';C=COLORS[theme];
+ const step=W/n,R=Math.min(step*.52,H*.2,15),ground=H-5,now=Math.floor(T),f=T-now,all=[];for(let i=0;i<=n;i++){const m=now-i;all.push([m,came(m,T)]);}
+ const peak=Math.max(20,...all.map(x=>x[1]));
+ g.globalAlpha=.5;for(let x=3,i=0;x<W;x+=step/3,i++)dash(g,x,ground+1+(i%2)*2,i*1.9,1.2,1.6,C.muted);g.globalAlpha=1;
+ all.forEach(([m,v],i)=>{const x=W-step*(still?i+.5:i+f*.999)-(still?0:step*.1);if(x<-R)return;const k=Math.sqrt(v/peak);if(k<.12){dash(g,x,ground,.9,1.6,3,C.seed);return;}
+  const r=R*(.62+.38*k),tall=r+3+k*(H-2*R-12);g.globalAlpha=clamp(x/(step*2),0,1);flower(g,x,ground,r,tall,i||still?1:.3+.7*smooth(f));g.globalAlpha=1;});}
+function frame(){map();const low=$('low'),net10=(()=>{let v=0;for(const e of events(T))e.each.forEach((x,i)=>{if(e.from+i>T-10)v+=x;});return v;})();$('now').innerHTML=Math.abs(net10)<5?'тихо<br>10 минут':sign(net10)+'<br>за 10 мин';
+ if(tab==='change'){if(!low.querySelector('canvas'))low.innerHTML='<div class="big"><div><canvas></canvas><div class="cap"><span>30 мин назад</span><span>20</span><span>10</span><span>сейчас</span></div></div><div class="rows"></div></div>';bed(low.querySelector('canvas'),30);
+  const list=Object.entries(marks()).sort((a,b)=>b[1].k-a[1].k||Math.abs(b[1].v)-Math.abs(a[1].v)),most=Math.max(...list.map(x=>Math.abs(x[1].v)));
+  low.querySelector('.rows').innerHTML=list.length?list.slice(0,4).map(([n,x])=>`<div class="row" style="opacity:${.45+.55*x.k}"><b>${n}</b><span>${sign(x.v)} за ${x.took} мин</span><i class="${x.v<0?'g':''}" style="width:${Math.max(1,Math.abs(x.v)/most*100)}%"></i></div>`).join(''):'<p style="color:var(--muted)">За последние 10 минут ничего не менялось.</p>';}
+ bed($('strip').querySelector('canvas'),10);}
+function draw(){document.documentElement.dataset.theme=theme;for(const [id,v] of [['mood',mood],['tabs',tab]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));$('play').textContent=run?'Пауза':'Дальше';
+ if(tab!=='change')$('low').innerHTML=`<div class="rows">${root.c.slice(0,10).map(n=>`<div class="row"><b>${n.n}</b><span>${num(n.s)} ГБ</span><i style="width:${n.s/root.c[0].s*100}%"></i></div>`).join('')}</div>`;else $('low').innerHTML='';frame();}
+$('mood').onclick=e=>{if(e.target.value){mood=e.target.value;draw();}};$('tabs').onclick=e=>{if(e.target.value){tab=e.target.value;draw();}};$('strip').onclick=()=>{tab='change';draw();};$('play').onclick=()=>{run=!run;draw();};$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';draw();};
+let was=0;const tick=t=>{const d=Math.min(.1,(t-was)/1000);if(t-was>45){was=t;if(run){const old=Math.floor(T);T+=d/2;if(!still||Math.floor(T)!==old)frame();}}requestAnimationFrame(tick);};requestAnimationFrame(tick);
 addEventListener('resize',draw);document.fonts.ready.then(draw);draw();
 }</script></body></html>
