@@ -17,6 +17,7 @@ Press “Check the disk”. Every file becomes a block: the more space it takes,
 - The disks stand in the title of the window. If there are many, the rest are under “more”. Checking all disks at once, or as administrator, is under the arrow beside “Check the disk”.
 - Under the map there are the name, the path and the size of what the mouse points at. To copy a path, click a block or a line with the right mouse button and choose “Copy the path”. The file stays chosen: move the mouse anywhere, the button below copies that very file. Ctrl+C copies what the mouse points at.
 - “By type” lays the same map out in another way: video, programs, pictures and the rest, with the biggest files of the whole disk inside, wherever they lie. A click on “Video and sound” leaves only them. Small files of one type are one block.
+- The map keeps itself up to date. Delete a folder or download a file, and it is seen in a few seconds, without checking the whole disk again. Only the changed folders are read. The WSL disk, external disks and most of the Windows folder are not followed, and what has changed while the program was closed is shown by a new check.
 - The block of the WSL disk opens the map of what is inside.
 - The program deletes and changes nothing, it only shows.
 

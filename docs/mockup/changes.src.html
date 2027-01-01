@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подсолнух: что меняется на диске</title>
+<meta name="claude:search" content="Живой макет графика в окне программы, которая показывает, чем занят диск. Столбики из семечек: сколько байт в минуту прибавилось и сколько освободилось. Два варианта: полоска внизу окна и вкладка с папками, которые растут. Тёмная и светлая тема.">
+<style>
+@font-face{font-family:Onest;src:url(/*FONT*/);font-weight:100 900}
+:root{color-scheme:light;--bg:#FBFAF8;--raised:#fff;--ink:#171513;--muted:#635D57;--line:#17151322;--accent:#8A5200;--on:#fff;--desk:#E9DFCB;--seed:#C9BBAA;--came:#D98200;--gone:#8C8178}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1D1C1B;--raised:#4A4541;--ink:#F6F3EF;--muted:#B3ABA3;--line:#FFFFFF24;--accent:#FFC94A;--on:#2A1800;--desk:#121110;--seed:#4A443E;--came:#FFC94A;--gone:#9A9087}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--desk);color:var(--ink);font:15px/20px Onest,'Segoe UI',sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}h1{font-size:32px;line-height:36px;margin:0 0 8px}h2{font-size:20px;line-height:26px;margin:28px 0 8px}p{margin:0 0 14px;max-width:72ch}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;cursor:pointer}button:hover{background:var(--line)}button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:12px}.set,.tabs{display:flex;flex-wrap:wrap;background:var(--line);border-radius:9px;padding:3px}.set button{min-height:44px;padding:0 13px}[aria-pressed=true]{background:var(--raised);font-weight:600}
+.win{background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 10px 34px #0004}
+.top{display:flex;align-items:center;gap:12px;height:54px;padding:0 14px}.top .tabs button{height:34px;padding:0 14px}.top .main{margin-left:auto;background:var(--accent);color:var(--on);height:40px;padding:0 16px}
+#map{height:330px;margin:0 12px}#map svg{display:block;width:100%;height:100%}#map text{font-size:13px}
+.under{padding:8px 12px 4px}.under .tabs{width:max-content;max-width:100%}.under button{min-height:32px;padding:0 12px}
+#low{height:150px;padding:4px 16px;overflow:hidden}.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 20px}.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.row span:nth-child(2){color:var(--muted)}.row i{grid-column:1/3;height:5px;border-radius:2px;background:var(--came)}.row i.g{background:var(--gone)}.row b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.big{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;height:100%}.big canvas{width:100%;height:112px;display:block}.cap{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.big .rows{grid-template-columns:1fr;align-content:start;gap:7px}
+.foot{border-top:1px solid var(--line);min-height:56px;padding:6px 16px;display:flex;align-items:center;gap:20px}.foot div{flex:1}.foot small{display:block;font:13px/16px Consolas,monospace;color:var(--muted)}#strip{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;flex:none}#strip canvas{width:190px;height:38px}#strip span{width:96px;text-align:left;font-size:13px;line-height:17px}
+ul{padding-left:20px;max-width:74ch}li{margin:5px 0}[hidden]{display:none!important}
+@media(max-width:700px){.big{grid-template-columns:1fr}.big .rows{display:none}.foot{flex-wrap:wrap}.foot #size{display:none}#map{height:240px}}
+</style></head><body><main>
+<h1>Что меняется на диске</h1>
+<p>Каждый столбик – минута. Вверх растут золотые семечки: столько прибавилось. Вниз ложатся серые: столько освободилось. Числа и папки выдуманы.</p>
+<div class="tools"><div class="set" id="kind"><button value="1">1. Полоска внизу</button><button value="2">2. Вкладка «Изменения»</button><button value="3">3. Обе</button></div><div class="set" id="mood"><button value="quiet">Тихо</button><button value="work">Обычная работа</button><button value="load">Качается игра</button></div><div class="set"><button id="theme">Другая тема</button></div></div>
+<section class="win" aria-label="Окно программы">
+<div class="top"><div class="tabs"><button aria-pressed="true">C:</button><button>D:</button><button>WSL</button></div><button class="main">Проверить диск</button></div>
+<div id="map"></div>
+<div class="under"><div class="tabs" id="tabs"><button value="list">По папкам</button><button value="types">По типам</button><button value="change">Изменения</button></div></div>
+<div id="low"></div>
+<div class="foot"><div><b>C:</b><small>C:\</small></div><button id="strip" title="Последние полчаса"><canvas></canvas><span id="now"></span></button><span id="size">217 ГБ</span></div>
+</section>
+<h2>Как это ведёт себя</h2>
+<ul><li><b>Полоска</b> видна всегда, какая бы папка ни была открыта. Рядом – сколько прибавилось или освободилось за последнюю минуту.</li>
+<li><b>Вкладка</b> отвечает и на второй вопрос: какие папки растут. Щелчок по папке открывает её на карте.</li>
+<li><b>Обе</b>: полоска говорит «что-то происходит», щелчок по ней открывает вкладку.</li>
+<li>Высота столбиков считается от самого большого за полчаса, но не меньше 10 МБ: мелкая возня тихого диска не выглядит бурей.</li>
+<li>Столбик появляется раз в минуту и больше не меняется. Ничего не мигает.</li>
+<li>У WSL и внешних дисков графика нет: за ними программа не следит.</li></ul>
+</main><script>{
+const DISK=/*DEMO*/[0],$=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',GB=1024,N=30;
+const COL={light:['#2E79D9','#D5591C','#0B8A6A','#B98200','#D64583','#3D9A2A','#8B847C'],dark:['#3B8EF0','#EA6A24','#0AAE8A','#D69A12','#EE5A99','#1EB02E','#7B746C']};
+let kind='3',mood='work',tab='change',theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+const make=(a,k)=>{const [n,...r]=a;if(r.length===2&&typeof r[1]==='number')return{n:n+(r[0]==='?'?'':r[0]),s:r[1],k:/mp|mk|mov/.test(r[0])?0:/exe|dll/.test(r[0])?1:/gguf|bin|db|iso|vhdx|sys/.test(r[0])?2:/pak/.test(r[0])?3:/jpg|png|cr3/.test(r[0])?4:/js|txt|py|log/.test(r[0])?5:6};
+ const c=[];r.forEach(x=>{if(Array.isArray(x))c.push(make(x));else{let s=x.size;for(let i=1;i<=x.many;i++,s*=x.less)c.push(make([x.name+i,x.type,s]));}});c.sort((p,q)=>q.s-p.s);return{n,c,s:c.reduce((p,q)=>p+q.s,0)};};
+const root=make(DISK),num=v=>v.toLocaleString('ru',{maximumFractionDigits:v<10?1:0}),size=m=>m>=GB?num(m/GB)+' ГБ':num(m)+' МБ';
+// Megabytes in a minute: came, went.
+const rnd=s=>()=>(s=s*16807%2147483647)/2147483647,DATA={};
+{const r=rnd(7);DATA.quiet=Array.from({length:N},()=>[r()**4*3,r()**5*2]);DATA.work=Array.from({length:N},(_,i)=>[r()**3*90+(i===11?420:i===12?260:0),r()**4*60+(i===19?510:0)]);DATA.load=Array.from({length:N},(_,i)=>[i<9?r()**3*60:1500+r()*700,r()**4*50]);}
+const WHO={quiet:[['AppData\\Local\\Temp',2.1],['Windows\\Logs',.8],['Chrome\\Cache',-1.4]],work:[['projects\\app\\build',412],['Chrome\\Cache',138],['Загрузки',96],['projects\\old\\node_modules',-508]],load:[['steamapps\\downloading',39400],['Chrome\\Cache',122],['AppData\\Local\\Temp',-210]]};
+const sq=(t,x,y,w,h)=>{const o=[],q=w*h/t.reduce((a,b)=>a+b.s,0);let i=0;while(i<t.length&&w>0&&h>0){const d=Math.min(w,h);let row=0,best=1e9,j=i;while(j<t.length){const s=row+t[j].s*q,W=Math.max(d*d*t[i].s*q/(s*s),s*s/(d*d*t[j].s*q));if(j>i&&W>best)break;best=W;row=s;j++;}const e=row/d;let p=w>=h?y:x;const v=w>=h;for(;i<j;i++){const l=t[i].s*q/e;o.push(v?[t[i],x,p,e,l]:[t[i],p,y,l,e]);p+=l;}if(v){x+=e;w-=e;}else{y+=e;h-=e;}}return o;};
+function map(){const m=$('map'),W=m.clientWidth,H=m.clientHeight,s=document.createElementNS(NS,'svg');m.replaceChildren(s);const el=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;s.append(e);};
+ const put=(n,x,y,w,h)=>{if(!n.c){el('rect',{x:x+1,y:y+1,width:Math.max(0,w-2),height:Math.max(0,h-2),rx:3,fill:COL[theme][n.k]});return;}const t=w>74&&h>54?19:2;if(t>2)el('text',{x:x+4,y:y+14,fill:'currentColor','font-weight':600},n.n.length*8>w-8?n.n.slice(0,Math.max(1,w/8-2))+'…':n.n);sq(n.c,x+1,y+t,w-2,h-t-1).forEach(b=>put(...b));};sq(root.c,0,0,W,H).forEach(b=>put(...b));}
+// Seeds one over another: came upwards, went downwards.
+function chart(c,most){const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;const g=c.getContext('2d'),css=getComputedStyle(document.documentElement),col=n=>css.getPropertyValue(n).trim();g.scale(d,d);g.lineCap='round';
+ const all=DATA[mood],peak=Math.max(10,...all.flat()),up=Math.round(most*.68),down=most-up,step=W/N,cell=(H-4)/(most+.6),w=Math.min(step*.42,cell*.62),zero=2+up*cell+cell*.3;
+ const seed=(x,y,k,lean)=>{g.strokeStyle=k;g.lineWidth=w;g.beginPath();const l=Math.max(.1,(cell-w)*.36);g.moveTo(x-lean,y-l);g.lineTo(x+lean,y+l);g.stroke();};
+ all.forEach(([a,b],i)=>{const x=(i+.5)*step,lit=(v,n)=>v<.05?0:Math.max(v>peak/60?1:0,Math.round(v/peak*n)),A=lit(a,up),B=Math.min(down,lit(b,up));
+  for(let j=0;j<A;j++)seed(x,zero-cell*(j+.75),col('--came'),w*.14*(j%2?1:-1));for(let j=0;j<B;j++)seed(x,zero+cell*(j+.75),col('--gone'),w*.14*(j%2?-1:1));if(!A&&!B){g.fillStyle=col('--seed');g.beginPath();g.arc(x,zero,Math.max(1,w*.3),0,7);g.fill();}});}
+function draw(){document.documentElement.dataset.theme=theme;for(const [id,v] of [['kind',kind],['mood',mood],['tabs',tab]])[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.value===v));
+ $('tabs').lastElementChild.hidden=kind==='1';$('strip').hidden=kind==='2';map();
+ const last=DATA[mood][N-1],net=last[0]-last[1];$('now').innerHTML=Math.abs(net)<1?'тихо':`${net>0?'+':'−'}${size(Math.abs(net))}<br>за минуту`;
+ const low=$('low');if(tab==='change'){const t=DATA[mood].reduce((a,b)=>[a[0]+b[0],a[1]+b[1]],[0,0]),most=Math.max(...WHO[mood].map(x=>Math.abs(x[1])));
+  low.innerHTML=`<div class="big"><div><canvas></canvas><div class="cap"><span>полчаса назад</span><span>прибавилось ${size(t[0])}, освободилось ${size(t[1])}</span><span>сейчас</span></div></div><div class="rows">${WHO[mood].map(([n,v])=>`<div class="row"><b>${n}</b><span>${v>0?'+':'−'}${size(Math.abs(v))}</span><i class="${v<0?'g':''}" style="width:${Math.max(1,Math.abs(v)/most*100)}%"></i></div>`).join('')}</div></div>`;chart(low.querySelector('canvas'),10);}
+ else low.innerHTML=`<div class="rows">${root.c.slice(0,10).map(n=>`<div class="row"><b>${n.n}</b><span>${num(n.s)} ГБ</span><i style="width:${n.s/root.c[0].s*100}%"></i></div>`).join('')}</div>`;
+ if(kind!=='2')chart($('strip').querySelector('canvas'),6);}
+$('kind').onclick=e=>{if(e.target.value){kind=e.target.value;tab=kind==='1'?'list':'change';draw();}};$('mood').onclick=e=>{if(e.target.value){mood=e.target.value;draw();}};$('tabs').onclick=e=>{if(e.target.value){tab=e.target.value;draw();}};
+$('strip').onclick=()=>{if(kind==='3'){tab='change';draw();}};$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';draw();};
+addEventListener('resize',draw);document.fonts.ready.then(draw);draw();
+}</script></body></html>

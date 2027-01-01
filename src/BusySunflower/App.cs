@@ -183,6 +183,8 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (wslDisk != null) disks.Add(wslDisk);
         foreach (var gone in reading.Keys.Except(disks).ToArray()) reading.Remove(gone);
         Disks = disks;
+        // A map that is already there is kept fresh from the start; asking a disk that sleeps may take seconds.
+        foreach (var disk in disks.Where(disk => disk is { ReadAt: not null, Changes: not null })) Task.Run(disk.Changes!.Start);
         map?.ShowDisks();
     }
 
@@ -418,6 +420,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         settings?.Stop();
         tray?.Dispose();
         agent?.Dispose();
+        foreach (var disk in Disks) disk.Changes?.Dispose();
         old?.Dispose();
         base.OnExit(e);
     }

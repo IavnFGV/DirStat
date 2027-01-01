@@ -49,6 +49,21 @@ public sealed class DiskTreeNode
         return rest;
     }
 
+    /// <summary>Other children instead of those it had.</summary>
+    internal void Adopt(List<DiskTreeNode> children)
+    {
+        Children = children;
+        foreach (var child in children) child.Parent = this;
+        children.Sort((a, b) => b.Size.CompareTo(a.Size));
+    }
+
+    internal void Insert(DiskTreeNode child)
+    {
+        child.Parent = this;
+        Children.Add(child);
+        Children.Sort((a, b) => b.Size.CompareTo(a.Size));
+    }
+
     [JsonIgnore]
     public string FullPath
     {
@@ -143,10 +158,13 @@ public sealed class DiskTreeSnapshot
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public void Save(string path)
+    public void Save(string path) => Save(path, path + ".tmp", null);
+
+    /// <param name="written">The time the file is to have: that of the scan, when the map has only been brought up to date.</param>
+    internal void Save(string path, string temp, DateTime? written)
     {
-        var temp = path + ".tmp";
         using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, this, SaveOptions);
+        if (written is { } time) File.SetLastWriteTime(temp, time);
         File.Move(temp, path, true);
     }
 }

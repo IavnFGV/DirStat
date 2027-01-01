@@ -21,6 +21,7 @@ internal static class CoreTests
             Policy();
             MapTests.Run(check, Folder("reading"));
             Stages(folder: Folder("stages"));
+            Follow(Folder("follow"));
             await Manager(Folder("agent"));
             await Map(Folder("map"));
             Monitor(Folder("monitor"));
@@ -47,6 +48,122 @@ internal static class CoreTests
         var seen = source.Reading.Stage;
         Check(seen is ScanStage.Reading or ScanStage.Read, "stage of a started scan");
         Check(SpinWait.SpinUntil(() => source.Reading.Stage == ScanStage.Read, 10_000) && source.Reading.ReadAt is not null, "stage after the scan");
+        source.Changes.Dispose();
+    }
+
+    /// <summary>A map that is brought up to date has to be the one a new scan would make.</summary>
+    private static void Follow(string folder)
+    {
+        var data = Directory.CreateDirectory(Path.Combine(folder, "data")).FullName;
+        var disk = Directory.CreateDirectory(Path.Combine(folder, "disk")).FullName;
+        var aside = Directory.CreateDirectory(Path.Combine(folder, "aside")).FullName;
+        void Put(string path, int size)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(disk, path))!);
+            File.WriteAllBytes(Path.Combine(disk, path), new byte[size]);
+        }
+        static Dictionary<string, long> Flat(DiskTreeNode tree)
+        {
+            var (all, stack) = (new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase), new Stack<DiskTreeNode>([tree]));
+            while (stack.TryPop(out var one))
+            {
+                if (one.Kind is "d" or "f") all[one.FullPath] = one.Size;
+                foreach (var inside in one.Children) stack.Push(inside);
+            }
+            return all;
+        }
+        for (var i = 0; i < 6; i++) for (var j = 0; j < 5; j++) Put($"big{i}\\in{j}\\f{j}.bin", 90_000 + 7_000 * j);
+        for (var i = 0; i < 30; i++) Put($"big1\\tiny{i}\\a.txt", 500 + i * 300);
+        Put("apart.mp4", 400_000);
+
+        var log = new AppLogger(Path.Combine(folder, "follow.log"));
+        var source = new WindowsMapSource(disk, data, log);
+        void Scan()
+        {
+            source.StartScan(tryAdmin: false);
+            SpinWait.SpinUntil(() => !source.Running, 10_000);
+        }
+        Scan();
+        var shot = source.Load();
+        var update = new TreeUpdate(shot);
+        IReadOnlyList<(DiskTreeNode Folder, long Moved)> Renew()
+        {
+            update.Read(source.Changes.Take());
+            return update.Apply();
+        }
+        // The news come a moment later than the change itself.
+        bool Agrees()
+        {
+            var fresh = WindowsTreeScanner.Scan(disk, new ScanProgress(), CancellationToken.None);
+            return SpinWait.SpinUntil(() =>
+            {
+                Thread.Sleep(40);
+                Renew();
+                var mine = Flat(shot.Tree!);
+                return shot.Tree!.Size == fresh.Tree!.Size && shot.Tree.FileCount == fresh.Tree.FileCount && shot.ScannedBytes == fresh.ScannedBytes && Flat(fresh.Tree).All(one => mine.GetValueOrDefault(one.Key, -1) == one.Value);
+            }, 5000);
+        }
+        Check(source.Changes.Complete && !source.Changes.Any, "after a scan every change is known");
+        var (kept, film) = (shot.Tree!.Children.First(one => one.Name == "big2"), shot.Extensions.First(one => one.Ext == ".mp4").Size);
+        Put("big2\\new.bin", 300_000);
+        Check(Agrees() && shot.Tree.Children.Contains(kept) && kept.Children[0].Name == "new.bin", "a new file comes on the map, and its folder stays the same object");
+        File.Delete(Path.Combine(disk, "apart.mp4"));
+        Check(Agrees() && film > 0 && shot.Extensions.All(one => one.Ext != ".mp4"), "a deleted file leaves the map and its type");
+        Directory.Delete(Path.Combine(disk, "big0"), true);
+        Check(Agrees() && !update.On(shot.Tree.Children.FirstOrDefault(one => one.Name == "big0") ?? new()), "a deleted folder leaves the map");
+        Put("big1\\tiny3\\b.txt", 20_000);
+        Check(Agrees(), "a folder too small for the map is counted");
+        Put("big1\\tiny4\\grown.bin", 200_000);
+        Check(Agrees(), "and comes on the map when it has grown");
+        Directory.Move(Path.Combine(disk, "big3"), Path.Combine(aside, "big3"));
+        Check(Agrees(), "a folder is moved away");
+        Put("big4\\more.bin", 77_000);
+        Directory.Delete(Path.Combine(disk, "big4"), true);
+        Directory.Move(Path.Combine(aside, "big3"), Path.Combine(disk, "big4"));
+        Check(Agrees(), "another folder comes whole into the place of the old one");
+        Directory.Move(Path.Combine(disk, "big4"), Path.Combine(disk, "big5", "deep"));
+        Check(Agrees(), "a folder is moved into another");
+
+        var random = new Random(7);
+        for (var round = 0; round < 6; round++)
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                var all = Directory.GetDirectories(disk, "*", SearchOption.AllDirectories);
+                var at = Path.GetRelativePath(disk, all[random.Next(all.Length)]);
+                if (random.Next(4) > 0) { Put(Path.Combine(at, $"r{random.Next(30)}", $"{random.Next(9)}.dat"), random.Next(150_000)); continue; }
+                var (from, to) = (Path.Combine(disk, at), Path.Combine(disk, $"m{random.Next(20)}"));
+                if (random.Next(2) == 0) Directory.Delete(from, true);
+                else if (!Directory.Exists(to)) Directory.Move(from, to);
+            }
+            Check(Agrees(), $"many changes at once, round {round}");
+        }
+
+        // What is on the map but not in its file is not lost: neither without saving, nor with it, nor over a new start.
+        var read = source.ReadAt;
+        void Reopen() { shot = source.Load(); update = new(shot); }
+        Put("big2\\later.bin", 500_000);
+        Check(Agrees() && source.Changes.Unsaved, "a change that is not in the file yet");
+        Reopen();
+        Check(source.Changes.Any && Agrees(), "an opened map takes it again");
+        source.Keep(shot);
+        Check(!source.Changes.Unsaved && source.ReadAt == read && source.Load().Tree!.Size == shot.Tree!.Size, "a kept map has the changes and the time of its scan");
+        Put("big2\\last.bin", 600_000);
+        Check(SpinWait.SpinUntil(() => source.Changes.Any, 5000), "a change before the end");
+        Thread.Sleep(600); // The news come four times a second.
+        source.Changes.Dispose();
+        source = new(disk, data, log);
+        source.Changes.Start();
+        Reopen();
+        Check(Agrees() && !source.Changes.Complete, "the next start takes it, but does not promise to know all");
+        source.Changes.Begin();
+        Put("big2\\meanwhile.bin", 650_000);
+        Reopen();
+        Check(Agrees(), "a scan that has failed takes no change away");
+        Scan();
+        Reopen();
+        Check(source.Changes.Complete && Agrees(), "a new scan knows all again");
+        source.Changes.Dispose();
     }
 
     private static void Migration(Func<string, string> folder)

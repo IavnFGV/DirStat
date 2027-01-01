@@ -66,6 +66,10 @@ public abstract class MapSource
     /// <summary>It is being read just now with the rights of the administrator.</summary>
     public virtual bool WithRights => false;
     public abstract void StartScan(bool tryAdmin);
+    /// <summary>What changes on the disk after it has been read, or null when nobody tells about it.</summary>
+    public virtual DiskFollower? Changes => null;
+    /// <summary>Writes the map with the changes it already shows. Nobody may touch it meanwhile.</summary>
+    public virtual void Keep(DiskTreeSnapshot shot) { }
     /// <summary>The disk has been read and is on the map: its parts are not needed any more.</summary>
     public virtual void Forget() { }
     /// <summary>Counters of the running scan, asked only while it runs.</summary>
@@ -168,6 +172,26 @@ public sealed class WindowsMapSource : MapSource
         this.root = root;
         this.logger = logger;
         CachePath = Path.Combine(dataDirectory, $"windows-tree-{char.ToUpperInvariant(root[0])}.json");
+        Changes = new(root, CachePath, logger);
+    }
+
+    public override DiskFollower Changes { get; }
+
+    public override DiskTreeSnapshot Load()
+    {
+        Changes.Opened(ReadAt); // Before the file is opened: what is told twice does no harm.
+        return base.Load();
+    }
+
+    public override void Keep(DiskTreeSnapshot shot)
+    {
+        if (Running || !Changes.Unsaved || ReadAt is not { } read) return;
+        try
+        {
+            shot.Save(CachePath, CachePath + ".kept", read);
+            Changes.Saved();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.Error($"The map of {root} could not be kept", ex); }
     }
 
     public override string ShortName => root.TrimEnd('\\');
@@ -236,11 +260,14 @@ public sealed class WindowsMapSource : MapSource
             if (!tryAdmin || adminDeclined || helper is not null || WindowsTreeScanner.IsElevated()) return;
             var stop = localStop;
             if (!TryStartHelper()) return;
+            Changes.Begin(); // The helper has only been started, it reads nothing yet.
             stop?.Cancel();
             LastError = null;
             return;
         }
         LastError = null;
+        Changes.Start();
+        Changes.Begin();
         usedBytes = WindowsTreeScanner.Used(root) ?? 0;
         if (WindowsTreeScanner.IsElevated()) { StartLocal(elevated: true); return; }
         if (tryAdmin && !adminDeclined && TryStartHelper()) return;
