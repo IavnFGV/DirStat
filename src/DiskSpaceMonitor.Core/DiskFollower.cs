@@ -5,7 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace DiskSpaceMonitor;
 
 /// <summary>Folders where something has changed. Replaced are those that have come whole, with all that is in them, by a move or a new name.</summary>
-public sealed record DiskChanges(IReadOnlyCollection<string> Dirty, IReadOnlyCollection<string> Replaced)
+/// <param name="Times">The first and the last minute of the changes, by the clock of <see cref="ChangeHistory"/>. Folders whose time is not known are not here.</param>
+public sealed record DiskChanges(IReadOnlyCollection<string> Dirty, IReadOnlyCollection<string> Replaced, IReadOnlyDictionary<string, (int First, int Last)> Times)
 {
     public bool Any => Dirty.Count > 0;
 }
@@ -31,6 +32,7 @@ public sealed class DiskFollower : IDisposable
     private readonly AppLogger logger;
     // Waiting: not on the map yet. Shown: on the map, but not in its file. Before: what the running scan will make needless, if it succeeds.
     private readonly Names waiting = new(), shown = new(), before = new();
+    private Dictionary<string, (int First, int Last)> times = new(StringComparer.OrdinalIgnoreCase); // Of the waiting ones.
     private int turn; // Grows when names leave the waiting ones.
     private List<FolderEvents> watchers = [];
     private DateTime? scanSince;
@@ -80,35 +82,41 @@ public sealed class DiskFollower : IDisposable
     private FolderEvents Watcher(FolderEvents.Kinds kinds, bool folders)
     {
         // Changes come in rows from one folder: it is not looked up again until the names have been taken.
-        var (last, at) = ("", -1);
+        var (last, at, minute) = ("", -1, -1);
         return new(root, kinds, (what, name) =>
         {
             var cut = name.LastIndexOf('\\');
             var folder = cut < 0 ? default : name[..cut];
+            var now = ChangeHistory.Minute;
             lock (gate)
             {
                 // Folders that live for a moment leave nothing behind.
                 if (folders && what == FolderEvents.What.Left) Drop(name);
                 else if (folders && what is (FolderEvents.What.Came or FolderEvents.What.NewName)) Add(waiting.Replaced, name);
-                if (at == turn && folder.SequenceEqual(last)) return;
-                Add(waiting.Dirty, folder);
-                (last, at) = (folder.ToString(), turn);
+                if (at == turn && minute == now && folder.SequenceEqual(last)) return;
+                if (Add(waiting.Dirty, folder) is { } path) times[path] = (times.TryGetValue(path, out var known) ? known.First : now, now);
+                (last, at, minute) = (folder.ToString(), turn, now);
             }
         }, Failed);
     }
 
     private string Full(ReadOnlySpan<char> name) => Path.Join(root, name);
 
-    private void Add(HashSet<string> names, ReadOnlySpan<char> name)
+    /// <returns>The whole path, or null when there are too many of them. A folder that waits since an unknown time has no time.</returns>
+    private string? Add(HashSet<string> names, ReadOnlySpan<char> name)
     {
-        if (waiting.Dirty.Count + waiting.Replaced.Count >= Most) missed = true;
-        else names.Add(Full(name));
+        var path = Full(name);
+        if (names.Contains(path)) return times.ContainsKey(path) ? path : null;
+        if (waiting.Dirty.Count + waiting.Replaced.Count >= Most) { missed = true; return null; }
+        names.Add(path);
+        return path;
     }
 
     private void Drop(ReadOnlySpan<char> name)
     {
         var path = Full(name);
         if (waiting.Dirty.Remove(path)) turn++;
+        times.Remove(path);
         waiting.Replaced.Remove(path);
     }
 
@@ -131,6 +139,7 @@ public sealed class DiskFollower : IDisposable
             before.Add(waiting);
             before.Add(shown);
             waiting.Clear();
+            times.Clear();
             turn++;
             shown.Clear();
             if (scanSince == null) missedBefore = missed;
@@ -162,7 +171,8 @@ public sealed class DiskFollower : IDisposable
     {
         lock (gate)
         {
-            var taken = new DiskChanges([.. waiting.Dirty], [.. waiting.Replaced]);
+            var taken = new DiskChanges([.. waiting.Dirty], [.. waiting.Replaced], times);
+            times = new(StringComparer.OrdinalIgnoreCase);
             shown.Add(waiting);
             waiting.Clear();
             turn++;
@@ -173,7 +183,14 @@ public sealed class DiskFollower : IDisposable
     /// <summary>What was taken has not come on the map.</summary>
     public void Return(DiskChanges taken)
     {
-        lock (gate) { waiting.Dirty.UnionWith(taken.Dirty); waiting.Replaced.UnionWith(taken.Replaced); }
+        lock (gate)
+        {
+            waiting.Dirty.UnionWith(taken.Dirty);
+            waiting.Replaced.UnionWith(taken.Replaced);
+            foreach (var path in taken.Dirty)
+                if (taken.Times.TryGetValue(path, out var old)) times[path] = (old.First, times.TryGetValue(path, out var late) ? late.Last : old.Last);
+                else times.Remove(path);
+        }
     }
 
     /// <summary>The map has been saved with all that it shows.</summary>

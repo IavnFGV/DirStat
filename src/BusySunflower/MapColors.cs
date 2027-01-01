@@ -15,6 +15,9 @@ internal sealed class MapColors
 
     internal Color Seed { get; }
     internal Color Sun { get; }
+    internal Color Came { get; }
+    internal Color GoneInk { get; }
+    internal Color Gone { get; }
     internal Color Ink { get; } = SceneLayer.ColorFor("Ink");
     internal Color Muted { get; } = SceneLayer.ColorFor("Muted");
     internal Color Surface { get; } = SceneLayer.ColorFor("Surface");
@@ -26,6 +29,7 @@ internal sealed class MapColors
         var theme = dark ? "Dark." : "Light.";
         kinds = [.. Enum.GetNames<FileKind>().Select(kind => Named(theme + kind))];
         (Seed, Sun) = (Named(theme + "Seed"), Named(theme + "Sun"));
+        (Came, GoneInk, Gone) = (Named(theme + "Came"), Named(theme + "GoneInk"), Named(theme + "Gone"));
     }
 
     internal static Color Named(string name) => (Color)Application.Current.FindResource("Map." + name);

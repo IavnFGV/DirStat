@@ -20,6 +20,13 @@ public sealed class AppSettings
     /// <summary>Left, top, width and height of that window when it is not over the whole screen.</summary>
     public double[]? MapPlace { get; set; }
 
+    /// <summary>For how many minutes the changes are shown: one of <see cref="Spans"/>.</summary>
+    public int ChangesMinutes { get; set; } = 30;
+
+    internal static readonly int[] Spans = [10, 30, 60, 180];
+
+    internal int Span => Spans.Contains(ChangesMinutes) ? ChangesMinutes : 30;
+
     /// <summary>The disk that was open last.</summary>
     public string? Disk { get; set; }
 

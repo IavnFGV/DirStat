@@ -83,6 +83,56 @@ internal sealed class DemoDisk : MapSource
     public override void StartScan(bool tryAdmin) => began ??= Animations.Now;
 
     private (string Language, DiskTreeSnapshot Disk)? known;
+    private double time = ChangeHistory.Minute + .9;
+    private ChangeHistory? made;
+    private string madeIn = "";
+    private long taken;
+    private DateTime lived = DateTime.Now;
+
+    /// <summary>Three hours that have never been. The folders are taken by their place, so they are right in both languages.</summary>
+    public override ChangeHistory History
+    {
+        get
+        {
+            if (made != null && madeIn == (Speech.Russian ? "ru" : "en")) return made;
+            madeIn = (Speech.Russian ? "ru" : "en");
+            var end = time;
+            made = new(Load().Root, () => time);
+            taken = Load().Tree!.Size;
+            var folders = Load().Tree!.Children.Where(one => one.IsDirectory).SelectMany(one => one.Children.Where(inside => inside.IsDirectory)).Take(5).Select(one => one.FullPath).ToArray();
+            (int Folder, int Ago, int Long, int MiB)[] plan = [(1, 170, 6, 900), (3, 141, 4, -1400), (2, 118, 9, 2300), (0, 95, 3, 640), (4, 80, 12, 1500), (2, 52, 3, -700), (3, 40, 5, 380), (2, 27, 4, 234), (4, 19, 3, 412), (1, 9, 2, -508), (2, 2, 3, 415)];
+            for (var ago = ChangeHistory.Kept - 1; ago >= 0; ago--)
+            {
+                time = (int)end - ago + .2;
+                made.Sample(taken);
+                time += .6;
+                foreach (var (folder, from, minutes, size) in plan)
+                    if (from - ago is var step && step >= 0 && step < minutes && folder < folders.Length) Change(folders[folder], ((long)size << 20) / minutes);
+                made.Sample(taken);
+            }
+            time = end;
+            return made;
+        }
+    }
+
+    private void Change(string folder, long bytes)
+    {
+        taken += bytes;
+        made!.Sample(taken);
+        if (ShortName != "WSL") made.Add(folder, (int)time, (int)time, bytes);
+    }
+
+    /// <summary>A look at the program: a minute is written, a minute is quiet, a minute is deleted, and again.</summary>
+    internal void Live()
+    {
+        _ = History;
+        var now = DateTime.Now;
+        time += (now - lived).TotalMinutes;
+        lived = now;
+        var folders = Load().Tree!.Children.Where(one => one.IsDirectory).SelectMany(one => one.Children.Where(inside => inside.IsDirectory)).Select(one => one.FullPath).ToArray();
+        if ((int)(time * 2) % 4 is var turn && turn % 2 == 0 && folders.Length > 2) Change(folders[turn == 0 ? 2 : 1], turn == 0 ? 9L << 20 : -(7L << 20));
+        else made!.Sample(taken);
+    }
 
     public override DiskTreeSnapshot Load()
     {

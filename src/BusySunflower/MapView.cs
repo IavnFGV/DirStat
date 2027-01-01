@@ -10,6 +10,9 @@ using DiskSpaceMonitor;
 
 namespace BusySunflower;
 
+/// <summary>A folder that has changed lately, and the two lines about it. Fresh goes from 1 to 0 with time.</summary>
+internal sealed record ChangeMark(DiskTreeNode Folder, bool Came, string Much, string When, double Fresh);
+
 /// <summary>
 /// The map of a disk: one file is one block, its area is its weight and its colour is its kind. While the disk is being read, the field is here.
 /// Every layer is a picture of its own, and frames are asked for only while something moves.
@@ -20,7 +23,7 @@ internal sealed class MapView : FrameworkElement
 
     private const double Least = 60, FrameTime = 1 / 32d, Edge = 6;
     private readonly VisualCollection layers;
-    private readonly DrawingVisual before = new(), blocks = new(), names = new(), frame = new();
+    private readonly DrawingVisual before = new(), blocks = new(), names = new(), marks = new(), frame = new();
     private MapColors colours;
     private MapLayout? map;
     private Field? field;
@@ -36,10 +39,11 @@ internal sealed class MapView : FrameworkElement
     private double drawn = -1;
     private int planted, up;
     private MapLayout? known;
+    private IReadOnlyList<ChangeMark> news = [];
 
     internal MapView()
     {
-        layers = new(this) { before, blocks, names, frame };
+        layers = new(this) { before, blocks, names, marks, frame };
         colours = new(Theme.Current?.Dark == true);
         ClipToBounds = true;
         SizeChanged += (_, _) => Again();
@@ -106,7 +110,7 @@ internal sealed class MapView : FrameworkElement
     {
         DropField();
         (scene, node, map, zoom) = (Scene.Nothing, null, null, null);
-        foreach (var layer in new[] { before, blocks, names, frame }) using (layer.RenderOpen()) { }
+        foreach (var layer in new[] { before, blocks, names, marks, frame }) using (layer.RenderOpen()) { }
         Point(null);
         Want();
     }
@@ -171,7 +175,7 @@ internal sealed class MapView : FrameworkElement
         if (map != null && Animations.Allowed) Swap();
         else using (before.RenderOpen()) { }
         map = null;
-        foreach (var layer in new[] { blocks, names }) using (layer.RenderOpen()) { }
+        foreach (var layer in new[] { blocks, names, marks }) using (layer.RenderOpen()) { }
         began = Animations.Now;
         StartField();
         Step(true);
@@ -235,7 +239,7 @@ internal sealed class MapView : FrameworkElement
     private void Calm()
     {
         blocks.CacheMode = names.CacheMode = null;
-        (before.Opacity, blocks.Opacity, names.Opacity) = (0, 1, 1);
+        (before.Opacity, blocks.Opacity, names.Opacity, marks.Opacity) = (0, 1, 1, 1);
         (before.Transform, blocks.Transform) = (null, null);
     }
 
@@ -243,6 +247,60 @@ internal sealed class MapView : FrameworkElement
     {
         using (var canvas = blocks.RenderOpen()) Blocks(canvas, map!);
         using (var canvas = names.RenderOpen()) Names(canvas, map!);
+        Marks();
+    }
+
+    /// <summary>The folders that have changed lately. The rest of the map is paler while they are fresh.</summary>
+    internal void Tell(IReadOnlyList<ChangeMark> news)
+    {
+        if (this.news.SequenceEqual(news)) return;
+        this.news = news;
+        Marks();
+    }
+
+    /// <summary>Marks that have found a place on the map.</summary>
+    internal int Marked { get; private set; }
+
+    private void Marks()
+    {
+        using var canvas = marks.RenderOpen();
+        Marked = 0;
+        if (scene != Scene.Map || map == null || news.Count == 0) return;
+        var places = new List<(ChangeMark Mark, Rect Box)>();
+        foreach (var mark in news)
+            for (var at = mark.Folder; at != null && at != node; at = at.Parent) // Too small for the map: the folder around it tells.
+                if (map.BoxOf(at) is { } box) { places.Add((mark, new(box.X, box.Y, box.W, box.H))); break; }
+        if (places.Count == 0) return;
+        var veil = .75 * places.Max(one => one.Mark.Fresh);
+        Veil(new(RenderSize), veil, places.Select(one => one.Box));
+        foreach (var (mark, box) in places) Veil(box, veil * (1 - mark.Fresh), places.Where(one => one.Box != box && box.Contains(one.Box)).Select(one => one.Box));
+
+        var (font, size, pixels) = ((FontFamily)FindResource("TextFont"), (double)FindResource("NoteSize"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var taken = new List<Rect>();
+        foreach (var (mark, box) in places)
+        {
+            var (plate, seen) = (mark.Came ? colours.Came : colours.Gone, .35 + .65 * mark.Fresh);
+            // Words are always read: on a pale plate they have the colour of the theme.
+            var ink = colours.Brush(seen < .7 ? colours.Ink : colours.InkOn(plate));
+            FormattedText Words(string text, FontWeight weight, double more) => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new(font, FontStyles.Normal, weight, FontStretches.Normal), size + more, ink, pixels);
+            var (first, second) = (Words(mark.Much, FontWeights.SemiBold, 1), Words(mark.When, FontWeights.Normal, 0));
+            var (wide, high) = (Math.Max(first.Width, second.Width) + 20, first.Height + second.Height + 8);
+            var at = new Rect(Math.Clamp(box.X + (box.Width - wide) / 2, 2, Math.Max(2, ActualWidth - wide - 2)), Math.Clamp(box.Y + (box.Height - high) / 2, 2, Math.Max(2, ActualHeight - high - 2)), wide, high);
+            if (taken.Any(one => one.IntersectsWith(at))) continue; // The bigger one is there already, the list has them all.
+            taken.Add(at);
+            canvas.DrawRoundedRectangle(colours.Brush(MapColors.Mix(colours.Surface, plate, seen)), null, at, 10, 10);
+            canvas.DrawText(first, new(at.X + (wide - first.Width) / 2, at.Y + 4));
+            canvas.DrawText(second, new(at.X + (wide - second.Width) / 2, at.Y + 4 + first.Height));
+        }
+        Marked = taken.Count;
+
+        void Veil(Rect over, double seen, IEnumerable<Rect> except)
+        {
+            if (seen < .01) return;
+            Geometry holes = new GeometryGroup { FillRule = FillRule.Nonzero, Children = [.. except.Select(one => new RectangleGeometry(one))] };
+            var shape = Geometry.Combine(new RectangleGeometry(over), holes, GeometryCombineMode.Exclude, null);
+            canvas.DrawGeometry(colours.Brush(Color.FromArgb((byte)(seen * 255), colours.Surface.R, colours.Surface.G, colours.Surface.B)), null, shape);
+        }
     }
 
     private void Blocks(DrawingContext canvas, MapLayout map)
@@ -359,7 +417,7 @@ internal sealed class MapView : FrameworkElement
         around.Transform = Between(part, place);
         inside.Transform = Between(whole, place);
         (around.Opacity, inside.Opacity) = way.Part == way.Whole ? (1 - p, p) : (1 - Math.Clamp(p * 2 - 1, 0, 1), Math.Clamp(p * 3, 0, 1));
-        names.Opacity = Math.Clamp((at - .7) / .3, 0, 1);
+        names.Opacity = marks.Opacity = Math.Clamp((at - .7) / .3, 0, 1);
     }
 
     private static MatrixTransform Between(Box from, Box to)
@@ -409,6 +467,7 @@ internal sealed class MapView : FrameworkElement
         if (named >= 1) { Settle(); return; }
         before.Opacity = 0;
         // The same blocks with even corners lie below.
+        marks.Opacity = named;
         (field.Whole.Opacity, blocks.Opacity, names.Opacity) = (1 - named, named > 0 ? 1 : .004, Math.Max(named, .004));
         if (closed >= 1)
         {
