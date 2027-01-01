@@ -535,7 +535,7 @@ internal sealed class MapWindow : Window
     }
 
     // ---------------------------------------------------------------- what changes meanwhile
-    private static readonly TimeSpan Breath = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Breath = TimeSpan.FromSeconds(2), Rest = TimeSpan.FromSeconds(15);
 
     /// <summary>Brings the open map up to date, if something has changed on its disk. Only the changed folders are read, and not in the thread of the window.</summary>
     internal async Task Follow()
@@ -556,9 +556,9 @@ internal sealed class MapWindow : Window
         finally
         {
             following = false;
-            // A disk with much going on is looked at less often: no more than a twentieth of one core goes there.
+            // A disk with much going on is looked at less often: about a twentieth of one core goes there. Not for long, as a reading also takes long when the disk is busy.
             var spent = System.Diagnostics.Stopwatch.GetElapsedTime(since) * 20;
-            follow.Interval = spent > Breath ? spent : Breath;
+            follow.Interval = spent < Breath ? Breath : spent > Rest ? Rest : spent;
         }
     }
 
