@@ -125,6 +125,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         told = true;
         TellState();
         TellPlace();
+        DrawingCost.Saved += (saving, share) => services.Run.Add("drawing", null, ("saving", saving.ToString()), ("core_percent", Math.Round(share * 100)));
         SystemEvents.PowerModeChanged += Slept;
         SystemEvents.SessionSwitch += Locked;
         SystemEvents.DisplaySettingsChanged += Rearranged;

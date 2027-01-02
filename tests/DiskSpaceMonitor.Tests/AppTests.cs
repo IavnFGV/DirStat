@@ -311,6 +311,7 @@ internal static class AppTests
         await Task.Delay(300);
         pane.Flower.Tell(-(60 << 20), .7);
         Check(pane.Flower.Runs, "it can be seen again, and the flower goes on");
+        await Cost(map);
         map.Beats = true;
         map.ByTypes(false);
         await Pictures.Settle();
@@ -318,6 +319,42 @@ internal static class AppTests
         Animations.User = false;
         BusyGarden.Motion.RayMotion.Current.System = windows;
         map.Pulse();
+    }
+
+    /// <summary>A motion that costs too much, as when WPF makes its device anew for every picture.</summary>
+    private static async Task Cost(MapWindow map)
+    {
+        // By the numbers alone: a look every second, so many seconds, such a share of a core.
+        static Saving After(CostJudge judge, ref double now, ref double spent, int seconds, double share)
+        {
+            for (var i = 0; i < seconds; i++) { judge.Look(now += 1, spent += share); }
+            return judge.Saving;
+        }
+        var (judge, now, spent) = (new CostJudge(), 100d, 0d);
+        Check(After(judge, ref now, ref spent, 600, .12) == Saving.None && After(judge, ref now, ref spent, 22, .9) == Saving.None && After(judge, ref now, ref spent, 60, .05) == Saving.None, "a usual price and a short dear time change nothing");
+        now += 60; spent += 50;
+        Check(After(judge, ref now, ref spent, 60, .05) == Saving.None, "what was spent while nothing moved does not count");
+        Check(After(judge, ref now, ref spent, 41, .3) == Saving.NoCard && After(judge, ref now, ref spent, 300, .02) == Saving.NoCard, "a dear motion goes on without the video card");
+        Check(After(judge, ref now, ref spent, 41, .3) == Saving.Still, "and if that does not help, it stops");
+
+        var (first, pane, target) = (DrawingCost.Spent(), map.Changes, ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(map)).CompositionTarget);
+        Check(first > 0, "the thread that draws is found");
+        var (time, cost, saved) = (Animations.Now, 0d, new List<Saving>());
+        void Note(Saving saving, double share) => saved.Add(saving);
+        DrawingCost.Forget();
+        DrawingCost.Pretended = () => cost;
+        DrawingCost.Saved += Note;
+        for (var i = 0; i < 32; i++) { cost += .5; DrawingCost.Look(map, time += 1); }
+        Check(target.RenderMode == System.Windows.Interop.RenderMode.SoftwareOnly && saved is [Saving.NoCard], "the window is drawn without the video card");
+        for (var i = 0; i < 32; i++) { cost += .5; DrawingCost.Look(map, time += 1); }
+        pane.Flower.Tell(-(60 << 20), .7);
+        await Task.Delay(200);
+        pane.Flower.Tell(-(60 << 20), .7);
+        map.Pulse();
+        Check(saved is [_, Saving.Still] && !pane.Flower.Runs && pane.Flower is { Angle: 0, Falling: 0, Growing: 0 } && !pane.Bottles.Runs && pane.Flower.IsVisible, "the flower stands whole, and the numbers go on");
+        DrawingCost.Saved -= Note;
+        DrawingCost.Forget();
+        target.RenderMode = System.Windows.Interop.RenderMode.Default;
     }
 
     private static async Task Rights(App app)

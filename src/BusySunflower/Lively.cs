@@ -30,6 +30,8 @@ internal abstract class Lively : FrameworkElement
     protected MapColors Colours { get; private set; }
     internal long Frames { get; private set; }
     internal bool Runs => clock.IsEnabled;
+    /// <summary>The user wants motion, and it is not too dear here.</summary>
+    protected static bool Allowed => Animations.Allowed && DrawingCost.Saving != Saving.Still;
     /// <summary>A slow motion needs fewer pictures.</summary>
     protected bool Slow { set { var next = value ? Calm : Quick; if (clock.Interval != next) clock.Interval = next; } }
     /// <summary>It is worth a small motion too: this is the window the user is in.</summary>
@@ -53,7 +55,7 @@ internal abstract class Lively : FrameworkElement
 
     internal void Wake()
     {
-        if (!IsVisible || !Animations.Allowed || ActualWidth < 1 || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
+        if (!IsVisible || !Allowed || ActualWidth < 1 || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
         if (clock.IsEnabled || Covering.Hidden(this)) return; // What goes on is told every two seconds, so it is asked again soon.
         last = looked = Animations.Now;
         Slow = false;
@@ -62,12 +64,13 @@ internal abstract class Lively : FrameworkElement
 
     private void Tick()
     {
-        if (!Animations.Allowed || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
+        if (!Allowed || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
         var now = Animations.Now;
         if (now - looked > 1)
         {
             looked = now;
             if (Covering.Hidden(this)) { clock.Stop(); return; }
+            DrawingCost.Look(this, now);
         }
         var passed = Math.Min(.1, now - last);
         last = now;
@@ -126,7 +129,19 @@ internal sealed class LiveFlower : Lively
     {
         (up, power) = (rate > 0, rate == 0 ? 0 : Math.Clamp(Math.Log10(Math.Abs(rate) / (1 << 20) + 1) / 3.2, .2, 1));
         if (Math.Abs(filled - full) > .004) (filled, basketDrawn) = (full, false);
-        if (!Animations.Allowed) { if (!basketDrawn) Basket(0); return; }
+        if (!Allowed)
+        {
+            // It may have been stopped in the middle of a motion.
+            if (sun > 0 || angle != 0 || fallen.Count > 0 || seeds.Any(one => one.Since > 0))
+            {
+                Array.Clear(seeds);
+                fallen.Clear();
+                lean.Angle = sun = angle = speed = 0;
+                Redraw();
+            }
+            if (!basketDrawn) Basket(0);
+            return;
+        }
         Wake();
     }
 
@@ -149,7 +164,7 @@ internal sealed class LiveFlower : Lively
     /// <summary>The mouse has gone by so far: the flower bends after it and swings back.</summary>
     internal void Blow(double way)
     {
-        if (!Animations.Allowed) return;
+        if (!Allowed) return;
         Slow = false;
         speed = Math.Clamp(speed + way * (Small ? .05 : .025), -1.6, 1.6);
         Wake();
@@ -320,7 +335,7 @@ internal sealed class Oil : Lively
     internal void Tell(ChangePast past, bool pours)
     {
         var same = ReferenceEquals(this.past, past);
-        if (this.past?.Down.Length != past.Down.Length || past.Down[^1] < poured || !Animations.Allowed) poured = past.Down[^1];
+        if (this.past?.Down.Length != past.Down.Length || past.Down[^1] < poured || !Allowed) poured = past.Down[^1];
         (this.past, this.pours, Bottle) = (past, pours, Fit(Math.Max(past.Up.Max(), past.Down.Max())));
         if (!same) Draw();
         Wake();
@@ -367,7 +382,7 @@ internal sealed class Oil : Lively
     private void Last(double now)
     {
         using var canvas = last.RenderOpen();
-        if (past != null && ActualWidth >= 1) Under(canvas, past.Down.Length - 1, pours && Animations.Allowed ? now : null);
+        if (past != null && ActualWidth >= 1) Under(canvas, past.Down.Length - 1, pours && Allowed ? now : null);
     }
 
     /// <param name="now">Oil drips into the bottle; null when it does not.</param>
