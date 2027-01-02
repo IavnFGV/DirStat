@@ -65,7 +65,7 @@ internal static class DrawingCost
     /// <summary>The time of the threads that wpfgfx has started: that is where WPF draws. 0 when they cannot be found, then nothing is ever saved.</summary>
     internal static double Spent()
     {
-        threads ??= Find();
+        if (threads is not { Length: > 0 }) threads = Find(); // It begins with the first window.
         var all = 0L;
         foreach (var thread in threads)
             if (GetThreadTimes(thread, out _, out _, out var kernel, out var user)) all += kernel + user;

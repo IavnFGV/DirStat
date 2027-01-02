@@ -18,6 +18,7 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
     private readonly Dictionary<MapSource, (long Since, bool Admin)> reading = [];
     private readonly HashSet<MapSource> admin = [];
     private AppLogger logger = null!;
+    private DrawingLog? drawn;
     private SpaceMonitor? monitor;
     private WslAgentManager? agent;
     private WslMapSource? wslDisk;
@@ -207,6 +208,10 @@ internal sealed class App(Services services, bool demo, bool updated) : Applicat
         if (State.Alerts.Count > 0 && Settings.Hints) Say(State.Alerts[0].ToString(), string.Join("\n", State.Alerts.Skip(1).Select(alert => alert.ToString()).Append(Speech.Text("hint.look"))));
         Show();
         Polled?.Invoke();
+        if (map == null) return;
+        drawn ??= new(logger.Info, more => services.Run.Add("drawing_cost", null, more));
+        drawn.Look(Animations.Now, DrawingCost.Spent(),
+            !map.IsVisible ? DrawingLog.Hidden : map.WindowState == WindowState.Minimized ? DrawingLog.Minimized : Covering.Hidden(map) ? DrawingLog.Covered : DrawingLog.Seen, map.Scene);
     }
 
     /// <summary>Asks at once, by the menu.</summary>

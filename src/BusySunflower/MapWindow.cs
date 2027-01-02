@@ -685,6 +685,8 @@ internal sealed class MapWindow : Window
     private ChangePast? past;
     internal ChangesPane Changes => changes;
     internal LiveFlower Little => little;
+    /// <summary>What is being drawn, for the journal.</summary>
+    internal string Scene => view.Reading ? "reading" : view.Closing ? "closing" : latest.IsChecked == true ? "changes" : types.IsChecked == true ? "types" : "folders";
 
     private static string Span(int minutes) => Speech.Text("changes.span-" + minutes);
 

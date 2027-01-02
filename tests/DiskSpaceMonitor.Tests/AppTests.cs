@@ -337,6 +337,19 @@ internal static class AppTests
         Check(After(judge, ref now, ref spent, 41, .3) == Saving.NoCard && After(judge, ref now, ref spent, 300, .02) == Saving.NoCard, "a dear motion goes on without the video card");
         Check(After(judge, ref now, ref spent, 41, .3) == Saving.Still, "and if that does not help, it stops");
 
+        var (lines, turns) = (new List<string>(), new List<string>());
+        var log = new DrawingLog(lines.Add, more => turns.Add(string.Join(' ', more.Select(one => $"{one.Name}={one.Value}"))));
+        (now, spent) = (0, 0);
+        void Goes(int seconds, double share, string window, string scene) { for (var i = 0; i < seconds; i += 5) log.Look(now += 5, spent += 5 * share, window, scene); }
+        Goes(600, 0, DrawingLog.Hidden, "none");
+        Check(lines.Count == 0, "a hidden window writes nothing every minute");
+        Goes(40, .9, DrawingLog.Seen, "reading");
+        Goes(185, .1, DrawingLog.Seen, "changes");
+        Check(turns.Count == 0 && lines.Count(one => one.Contains("seen, changes, 60 s, 10.0 %")) == 3, "a line a minute, and a reading is not a fault: " + string.Join(" | ", lines));
+        Goes(180, .6, DrawingLog.Covered, "changes");
+        Goes(180, .05, DrawingLog.Seen, "changes");
+        Check(turns.Count == 2 && turns[0].StartsWith("dear=True core_percent=60 window=covered scene=changes") && turns[1].StartsWith("dear=False core_percent=5 window=seen"), "the turns are told once: " + string.Join(" | ", turns));
+
         var (first, pane, target) = (DrawingCost.Spent(), map.Changes, ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(map)).CompositionTarget);
         Check(first > 0, "the thread that draws is found");
         var (time, cost, saved) = (Animations.Now, 0d, new List<Saving>());
