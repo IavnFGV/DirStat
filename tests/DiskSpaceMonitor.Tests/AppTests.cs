@@ -298,6 +298,18 @@ internal static class AppTests
         pane.Flower.Tell(-(60 << 20), .7);
         await Task.Delay(1500);
         Check(pane.Flower.Falling > 1, "and fall out when something is deleted");
+        var above = new Window { WindowStartupLocation = WindowStartupLocation.Manual, Left = map.Left - 20, Top = map.Top - 20, Width = map.ActualWidth / 2 + 20, Height = map.ActualHeight + 40, ShowActivated = false, ShowInTaskbar = false, Topmost = true };
+        above.Show();
+        await Task.Delay(1500);
+        Check(pane.Flower.Runs, "half of the window is covered: the flower goes on");
+        above.Width = map.ActualWidth + 40;
+        await Task.Delay(1500);
+        pane.Flower.Tell(-(60 << 20), .7);
+        Check(!pane.Flower.Runs, "nobody can see the window: the flower stands");
+        above.Close();
+        await Task.Delay(300);
+        pane.Flower.Tell(-(60 << 20), .7);
+        Check(pane.Flower.Runs, "it can be seen again, and the flower goes on");
         map.Beats = true;
         map.ByTypes(false);
         await Pictures.Settle();

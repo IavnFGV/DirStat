@@ -14,7 +14,7 @@ internal abstract class Lively : FrameworkElement
     private static readonly TimeSpan Quick = TimeSpan.FromSeconds(.045), Calm = TimeSpan.FromSeconds(.09);
     private readonly DispatcherTimer clock = new(DispatcherPriority.Background) { Interval = Quick };
     private readonly VisualCollection layers;
-    private double last;
+    private double last, looked;
 
     protected Lively(params DrawingVisual[] pictures)
     {
@@ -54,8 +54,8 @@ internal abstract class Lively : FrameworkElement
     internal void Wake()
     {
         if (!IsVisible || !Animations.Allowed || ActualWidth < 1 || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
-        if (clock.IsEnabled) return;
-        last = Animations.Now;
+        if (clock.IsEnabled || Covering.Hidden(this)) return; // What goes on is told every two seconds, so it is asked again soon.
+        last = looked = Animations.Now;
         Slow = false;
         clock.Start();
     }
@@ -64,6 +64,11 @@ internal abstract class Lively : FrameworkElement
     {
         if (!Animations.Allowed || Window.GetWindow(this)?.WindowState == WindowState.Minimized) { clock.Stop(); return; }
         var now = Animations.Now;
+        if (now - looked > 1)
+        {
+            looked = now;
+            if (Covering.Hidden(this)) { clock.Stop(); return; }
+        }
         var passed = Math.Min(.1, now - last);
         last = now;
         Frames++;
