@@ -158,6 +158,7 @@ internal static class AppTests
         await Pictures.Settle();
         (disk.Slow, disk.Partly) = (700, true);
         app.Check(disk);
+        map.UpdateLayout(); // The message comes now, at the beginning. A slow computer would be measured before it has its place.
         var (clock, end, closing, words) = (System.Diagnostics.Stopwatch.StartNew(), 0d, 0d, false);
         var heights = new HashSet<double>();
         while (clock.Elapsed.TotalSeconds < 30 && !(end > 0 && map.Node != null && !map.View.Closing))
